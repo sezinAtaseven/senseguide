@@ -1,0 +1,11 @@
+# Wi-Fi credentials
+secrets.h
+
+# Java compiled files
+*.class
+
+# VS Code settings
+.vscode/
+
+# Build files
+build/
