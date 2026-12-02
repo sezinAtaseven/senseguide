@@ -9,3 +9,21 @@ secrets.h
 
 # Build files
 build/
+
+# Python virtual environment
+.venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# AI models
+*.pt
+
+# Private test images
+python/test.jpeg
+python/test.jpg
+
+# Experiment outputs
+runs/
+datasets/
