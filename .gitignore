@@ -19,11 +19,14 @@ __pycache__/
 
 # AI models
 *.pt
+*.tflite
 
-# Private test images
+# Private test photos and videos
 python/test.jpeg
 python/test.jpg
+test-media/
 
 # Experiment outputs
+detections.tsv
 runs/
 datasets/

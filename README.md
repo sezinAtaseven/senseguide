@@ -6,9 +6,15 @@ SenseGuide AI is an ESP32-CAM-based smart glasses research prototype for people 
 
 ## System Architecture
 
+### Computer Prototype
+
 The ESP32-CAM sends live video over Wi-Fi on the local network. On a computer, Python uses OpenCV to read the stream and pass each frame to YOLO26n. The computer displays the frames with bounding boxes, class labels, and confidence scores.
 
-The Java decision engine uses an object's horizontal position and confidence score to generate Turkish text alerts. It currently runs with sample detection records. The connection between YOLO26n and the Java decision engine is still planned.
+Pressing `S` in the Python preview saves the current frame's detections to `detections.tsv`. The Java `LiveTest` program reads the file, creates `Detection` objects, and passes them to `DecisionEngine` to generate Turkish text alerts. The transfer covers a single frame.
+
+### Planned Android Architecture
+
+The planned Android app would receive the ESP32-CAM stream, run object detection on the phone with LiteRT, and use the decision logic to trigger Turkish voice alerts and vibration.
 
 ## Technologies
 
@@ -17,6 +23,40 @@ The Java decision engine uses an object's horizontal position and confidence sco
 - **OpenCV** for reading the live stream and displaying camera frames.
 - **Ultralytics and YOLO26n** for object detection with a pre-trained model.
 - **Java** for detection records, decision logic, and automated tests.
+- **UTF-8 TSV** for transferring detections from one frame between Python and Java.
+- **Google Colab and LiteRT** for model conversion and a test inference reported from Colab.
+
+## Running the Computer Prototype
+
+Run the commands from the project root. The local setup uses Python 3.12 and JDK 17. In Windows PowerShell, create a virtual environment if needed and install the packages listed in `requirements.txt`.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+The detection scripts use `yolo26n.pt` in the project root. For a live preview, connect the computer and ESP32-CAM to the same local network, run the following command, and enter the camera's IP address when prompted. Press `Q` to close the preview.
+
+```powershell
+.\.venv\Scripts\python.exe python/live_detection.py
+```
+
+To export detections, run `detection_data.py` and press `S` in the preview. The script writes the current frame's detections to `detections.tsv` and exits.
+
+```powershell
+.\.venv\Scripts\python.exe python/detection_data.py
+```
+
+For a static image test, place a local test image at `python/test.jpeg` and run `.\.venv\Scripts\python.exe python/yolo_test.py`. Store other private test photos and videos in `test-media/`.
+
+Compile the Java programs and run the automated decision tests. Run `LiveTest` after exporting a frame to `detections.tsv`.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+javac -encoding UTF-8 -d build Detection.java DecisionEngine.java Main.java LiveTest.java
+java '-Dfile.encoding=UTF-8' -cp build Main
+java '-Dfile.encoding=UTF-8' -cp build LiveTest
+```
 
 ## Implemented Features
 
@@ -27,12 +67,15 @@ The Java decision engine uses an object's horizontal position and confidence sco
 - OpenCV reads and displays the live camera stream on a computer.
 - The pre-trained YOLO26n model detects objects in a static test image and in live camera frames.
 - The live preview shows bounding boxes, class labels, and confidence scores.
+- `python/detection_data.py` reads class IDs, object names, confidence scores, and bounding box coordinates from YOLO `Results` and `Boxes`. It reads the original frame dimensions and calculates each box's width, height, and horizontal center.
+- A Python dictionary translates selected object names into Turkish. Other names retain their original labels. The script scales each horizontal center to an integer in the 0–319 range using the original frame width, then stores the label, normalized position, and confidence as a tuple in a per-frame list.
+- Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
 
 ## Upcoming Features
 
-- Connect live YOLO26n detections to the Java decision engine.
-- Develop an Android application.
-- Deliver voice notifications in Turkish.
+- Develop an Android application and validate the LiteRT model on Android.
+- Add Turkish voice alerts and vibration feedback.
+- Optimize the camera setup and detection model.
 - Train a model for the project's needs.
 - Evaluate detection accuracy and end-to-end latency.
 
@@ -57,10 +100,28 @@ The first static image test measured these times on a computer for one photo.
 | Inference | 71.1 ms |
 | Postprocessing | 1.9 ms |
 
+### December 3, 2026
+
+- Developed `python/detection_data.py` to extract class IDs, object names, confidence scores, and bounding box coordinates from YOLO `Results` and `Boxes`.
+- Read the original frame dimensions, calculated each box's width, height, and horizontal center, and normalized the center to the 0–319 range.
+- Used a Python dictionary to translate selected object names into Turkish and stored each label, normalized position, and confidence score as a tuple in a per-frame list.
+- Added single-frame export to `detections.tsv` with the `S` key.
+- Developed `LiveTest.java` to read the TSV and create Java `Detection` objects from real YOLO data. Successfully tested `DecisionEngine` with detections from an ESP32-CAM frame.
+
+The project team reported these separate model conversion checks in Google Colab.
+
+- Installed Ultralytics and the LiteRT model conversion dependencies.
+- Converted the YOLO26n PyTorch model to LiteRT (`.tflite`) with `imgsz=320`, `quantize="w8a32"`, and `nms=False`.
+- Created `labels.txt` with the model's class names.
+- Used the LiteRT Interpreter to inspect input and output tensor information and try inference with an all-zero input.
+
 ## Limitations
 
 SenseGuide AI is a research prototype. It should not be relied on for safe navigation or obstacle avoidance.
 
-The Java decision engine still uses sample inputs and has yet to receive live YOLO detections. The Android app, voice notifications, and model training are still pending. The prototype currently uses the pre-trained YOLO26n model.
+- The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
+- Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
+- The Android app, Turkish voice alerts, and vibration feedback are still pending. The LiteRT checks took place in Colab. Android inference still needs to be validated.
+- Camera and model optimization are planned for a later stage.
 
 The timing results cover only the processing steps for one photo on a computer. Android performance, end-to-end latency, and detection accuracy still need to be measured.
