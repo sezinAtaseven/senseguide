@@ -24,7 +24,7 @@ The planned Android app would receive the ESP32-CAM stream, run object detection
 - **Ultralytics and YOLO26n** for object detection with a pre-trained model.
 - **Java** for detection records, decision logic, and automated tests.
 - **UTF-8 TSV** for transferring detections from one frame between Python and Java.
-- **Google Colab and LiteRT** for model conversion and a test inference reported from Colab.
+- **Google Colab and LiteRT** for converting the model to the `.tflite` format for Android.
 
 ## Running the Computer Prototype
 
@@ -58,6 +58,10 @@ java '-Dfile.encoding=UTF-8' -cp build Main
 java '-Dfile.encoding=UTF-8' -cp build LiveTest
 ```
 
+## Preparing the LiteRT Model
+
+The Android app will use `yolo26n_w8a32.tflite` and `labels.txt`. The model file is not in this repository. Follow the steps in [Model Conversion](docs/model-conversion.md) to create it in Google Colab. The page also explains the input and output format of the model.
+
 ## Implemented Features
 
 - The Java `Detection` class stores an object label, horizontal position, and confidence score.
@@ -70,6 +74,7 @@ java '-Dfile.encoding=UTF-8' -cp build LiveTest
 - `python/detection_data.py` reads class IDs, object names, confidence scores, and bounding box coordinates from YOLO `Results` and `Boxes`. It reads the original frame dimensions and calculates each box's width, height, and horizontal center.
 - A Python dictionary translates selected object names into Turkish. Other names retain their original labels. The script scales each horizontal center to an integer in the 0–319 range using the original frame width, then stores the label, normalized position, and confidence as a tuple in a per-frame list.
 - Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
+- The YOLO26n model is converted to LiteRT, and its results are compared with the original PyTorch model on a computer.
 
 ## Upcoming Features
 
@@ -115,13 +120,19 @@ The project team reported these separate model conversion checks in Google Colab
 - Created `labels.txt` with the model's class names.
 - Used the LiteRT Interpreter to inspect input and output tensor information and try inference with an all-zero input.
 
+### December 19, 2026
+
+- Converted YOLO26n to LiteRT again in Google Colab and saved the steps and package versions in [Model Conversion](docs/model-conversion.md).
+- Checked the input shape `(1, 3, 320, 320)` and the output shape `(1, 300, 6)`. The app does not need extra code to remove overlapping boxes.
+- Compared the LiteRT and PyTorch models on five test images. Two of them were cut from the same photo. 15 of 16 boxes matched with an IoU of at least 0.8 and a confidence of at least 0.4. One box was in the same place, but its confidence fell below the limit.
+
 ## Limitations
 
 SenseGuide AI is a research prototype. It should not be relied on for safe navigation or obstacle avoidance.
 
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
-- The Android app, Turkish voice alerts, and vibration feedback are still pending. The LiteRT checks took place in Colab. Android inference still needs to be validated.
+- The Android app, Turkish voice alerts, and vibration feedback are still pending. The LiteRT model was checked only on a computer. It has not run on an Android phone yet.
 - Camera and model optimization are planned for a later stage.
 
 The timing results cover only the processing steps for one photo on a computer. Android performance, end-to-end latency, and detection accuracy still need to be measured.

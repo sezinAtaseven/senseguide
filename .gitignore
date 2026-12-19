@@ -22,8 +22,9 @@ __pycache__/
 *.tflite
 
 # Private test photos and videos
-python/test.jpeg
-python/test.jpg
+python/*.jpeg
+python/*.jpg
+python/*.png
 test-media/
 
 # Experiment outputs
