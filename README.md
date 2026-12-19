@@ -12,9 +12,11 @@ The ESP32-CAM sends live video over Wi-Fi on the local network. On a computer, P
 
 Pressing `S` in the Python preview saves the current frame's detections to `detections.tsv`. The Java `LiveTest` program reads the file, creates `Detection` objects, and passes them to `DecisionEngine` to generate Turkish text alerts. The transfer covers a single frame.
 
-### Planned Android Architecture
+### Android App
 
-The planned Android app would receive the ESP32-CAM stream, run object detection on the phone with LiteRT, and use the decision logic to trigger Turkish voice alerts and vibration.
+The first version of the Android app runs the LiteRT model on one fixed photo. It shows the photo with bounding boxes, class labels, confidence scores, and processing times.
+
+The finished app would receive the ESP32-CAM stream, run object detection on the phone with LiteRT, and use the decision logic to trigger Turkish voice alerts and vibration.
 
 ## Technologies
 
@@ -23,6 +25,7 @@ The planned Android app would receive the ESP32-CAM stream, run object detection
 - **OpenCV** for reading the live stream and displaying camera frames.
 - **Ultralytics and YOLO26n** for object detection with a pre-trained model.
 - **Java** for detection records, decision logic, and automated tests.
+- **Android (Java) and LiteRT 2.5.0** for running the model on the phone without an internet connection.
 - **UTF-8 TSV** for transferring detections from one frame between Python and Java.
 - **Google Colab and LiteRT** for converting the model to the `.tflite` format for Android.
 
@@ -62,6 +65,27 @@ java '-Dfile.encoding=UTF-8' -cp build LiveTest
 
 The Android app will use `yolo26n_w8a32.tflite` and `labels.txt`. The model file is not in this repository. Follow the steps in [Model Conversion](docs/model-conversion.md) to create it in Google Colab. The page also explains the input and output format of the model.
 
+## Running the Android App
+
+The app needs Android 8.0 or newer. To build it, you need JDK 17 and the Android SDK (platform 36). Create the model first, then copy the model and the test photo to the Android project. The script uses `python/test.jpeg` as the photo. It also saves the Python results for the comparison test.
+
+```powershell
+.\.venv\Scripts\python.exe python/prepare_android_assets.py
+```
+
+Open the `android-app` folder in Android Studio and run the app on a phone or an emulator. You can also use the command line. If the build cannot find the Android SDK, set the `ANDROID_HOME` variable to the SDK folder.
+
+```powershell
+cd android-app
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat installDebug
+.\gradlew.bat connectedDebugAndroidTest
+```
+
+The last command compares the app with Python on four images. Each object with a confidence of at least 0.4 must have the same class in both, an IoU of at least 0.8, and a confidence difference of at most 0.05. The command removes the app from the device when it finishes.
+
+The copied model and photos stay on your computer because Git ignores them. An APK file contains the test photo, so do not share it if the photo is private.
+
 ## Implemented Features
 
 - The Java `Detection` class stores an object label, horizontal position, and confidence score.
@@ -75,10 +99,12 @@ The Android app will use `yolo26n_w8a32.tflite` and `labels.txt`. The model file
 - A Python dictionary translates selected object names into Turkish. Other names retain their original labels. The script scales each horizontal center to an integer in the 0–319 range using the original frame width, then stores the label, normalized position, and confidence as a tuple in a per-frame list.
 - Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
 - The YOLO26n model is converted to LiteRT, and its results are compared with the original PyTorch model on a computer.
+- The Android app runs the LiteRT model on a fixed photo and draws the detected objects. Automated tests compare its results with Python.
 
 ## Upcoming Features
 
-- Develop an Android application and validate the LiteRT model on Android.
+- Test the Android app on a real phone.
+- Show the live ESP32-CAM stream in the Android app and use the decision engine there.
 - Add Turkish voice alerts and vibration feedback.
 - Optimize the camera setup and detection model.
 - Train a model for the project's needs.
@@ -125,6 +151,8 @@ The project team reported these separate model conversion checks in Google Colab
 - Converted YOLO26n to LiteRT again in Google Colab and saved the steps and package versions in [Model Conversion](docs/model-conversion.md).
 - Checked the input shape `(1, 3, 320, 320)` and the output shape `(1, 300, 6)`. The app does not need extra code to remove overlapping boxes.
 - Compared the LiteRT and PyTorch models on five test images. Two of them were cut from the same photo. 15 of 16 boxes matched with an IoU of at least 0.8 and a confidence of at least 0.4. One box was in the same place, but its confidence fell below the limit.
+- Created the first version of the Android app, which detects objects in a fixed photo.
+- Compared the app with Python on four images in an Android 16 emulator. All objects matched with an IoU of at least 0.98, and the largest confidence difference was 0.02. The small differences come from how Android and OpenCV resize photos. With the same resized image, the results were the same.
 
 ## Limitations
 
@@ -132,7 +160,7 @@ SenseGuide AI is a research prototype. It should not be relied on for safe navig
 
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
-- The Android app, Turkish voice alerts, and vibration feedback are still pending. The LiteRT model was checked only on a computer. It has not run on an Android phone yet.
+- The Android app works only with a fixed photo and was tested only in an emulator. It has not run on a real phone yet. The live camera stream, Turkish voice alerts, and vibration feedback are still pending.
 - Camera and model optimization are planned for a later stage.
 
 The timing results cover only the processing steps for one photo on a computer. Android performance, end-to-end latency, and detection accuracy still need to be measured.
