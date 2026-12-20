@@ -12,6 +12,13 @@ public final class CameraAddress {
     private CameraAddress() {
     }
 
+    /** The settings are only available on the normal ports of the ESP32-CAM. */
+    public static String toSettingsHost(String streamUrl) {
+        String end = ":" + STREAM_PORT + "/stream";
+        return streamUrl.endsWith(end)
+                ? streamUrl.substring("http://".length(), streamUrl.length() - end.length()) : null;
+    }
+
     /** Accepts "192.168.1.20" or "192.168.1.20:81". Returns null for a wrong address. */
     public static String toStreamUrl(String text) {
         Matcher matcher = IPV4.matcher(text.trim());

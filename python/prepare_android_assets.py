@@ -18,6 +18,8 @@ MODEL = ROOT / "yolo26n_w8a32.tflite"
 LABELS = ROOT / "labels.txt"
 PHOTO = ROOT / "python" / "test.jpeg"
 SAMPLES = Path(ultralytics.__file__).parent / "assets"
+# The photo is only in the debug app.
+PHOTO_ASSETS = ROOT / "android-app" / "app" / "src" / "debug" / "assets"
 APP_ASSETS = ROOT / "android-app" / "app" / "src" / "main" / "assets"
 TEST_ASSETS = ROOT / "android-app" / "app" / "src" / "androidTest" / "assets"
 
@@ -63,12 +65,12 @@ def main():
     for path in (MODEL, LABELS, PHOTO):
         if not path.exists():
             raise SystemExit(f"File not found: {path}")
-    APP_ASSETS.mkdir(parents=True, exist_ok=True)
-    TEST_ASSETS.mkdir(parents=True, exist_ok=True)
+    for folder in (APP_ASSETS, PHOTO_ASSETS, TEST_ASSETS):
+        folder.mkdir(parents=True, exist_ok=True)
 
     shutil.copyfile(MODEL, APP_ASSETS / MODEL.name)
     shutil.copyfile(LABELS, APP_ASSETS / LABELS.name)
-    shutil.copyfile(PHOTO, APP_ASSETS / "photo.jpg")
+    shutil.copyfile(PHOTO, PHOTO_ASSETS / "photo.jpg")
 
     # The small copy has the same size as an ESP32-CAM QVGA frame.
     photo = cv2.imread(str(PHOTO))

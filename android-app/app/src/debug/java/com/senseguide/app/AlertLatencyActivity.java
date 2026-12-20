@@ -23,8 +23,8 @@ import java.util.Locale;
 /**
  * Measures the delay until the voice alert starts. Only in debug builds.
  * Point the ESP32-CAM at the middle of this screen. The screen is gray and then shows an
- * object. The test measures the time until the first frame with a detection, until the
- * decision engine gives an alert and until the speech engine starts to play the voice.
+ * object. The test measures the time until the first frame with a detection arrives and is
+ * processed, until the decision engine gives an alert and until the voice starts.
  */
 public final class AlertLatencyActivity extends Activity implements CameraStream.Listener {
     private static final String TAG = "SenseGuideLatency";
@@ -45,6 +45,7 @@ public final class AlertLatencyActivity extends Activity implements CameraStream
     private DecisionEngine engine = new DecisionEngine();
     private boolean objectShown;
     private long shownNanos;
+    private long arrivedNanos;
     private long detectedNanos;
     private long alertNanos;
 
@@ -183,7 +184,7 @@ public final class AlertLatencyActivity extends Activity implements CameraStream
                 }
                 // Other objects near the tablet must not change the result.
                 List<DetectedObject> detections = new ArrayList<>(
-                        detector.detect(image, ObjectDetector.MIN_CONFIDENCE));
+                        detector.detect(image, DecisionEngine.WEAK_CONFIDENCE));
                 detections.removeIf(d -> !d.label.equals("couch") && !d.label.equals("chair"));
                 decide(frame, image, detections);
             }
@@ -200,7 +201,16 @@ public final class AlertLatencyActivity extends Activity implements CameraStream
         if (!objectShown || frame.receivedNanos < shownNanos) {
             return;
         }
-        if (detectedNanos == 0 && !detections.isEmpty()) {
+        StringBuilder found = new StringBuilder();
+        for (DetectedObject d : detections) {
+            found.append(String.format(Locale.US, " %s %.2f height %.2f", d.label, d.confidence,
+                    (d.bottom - d.top) / image.getHeight()));
+        }
+        Log.d(TAG, String.format(Locale.US, "FRAME %.0f%s",
+                (frame.receivedNanos - shownNanos) / 1e6, found));
+        if (detectedNanos == 0 && detections.stream().anyMatch(
+                d -> d.confidence >= ObjectDetector.MIN_CONFIDENCE)) {
+            arrivedNanos = frame.receivedNanos;
             detectedNanos = System.nanoTime();
         }
         if (alert != null && alertNanos == 0) {
@@ -214,7 +224,8 @@ public final class AlertLatencyActivity extends Activity implements CameraStream
 
     private synchronized void report(long speechNanos) {
         if (alertNanos != 0) {
-            Log.i(TAG, String.format(Locale.US, "VOICE detected=%.0f alert=%.0f speech=%.0f",
+            Log.i(TAG, String.format(Locale.US, "VOICE arrived=%.0f detected=%.0f alert=%.0f "
+                            + "speech=%.0f", (arrivedNanos - shownNanos) / 1e6,
                     (detectedNanos - shownNanos) / 1e6, (alertNanos - shownNanos) / 1e6,
                     (speechNanos - shownNanos) / 1e6));
         }

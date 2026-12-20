@@ -32,6 +32,9 @@ while True:
         print("Goruntu alinamadi")
         break
 
+    # Kamera goruntuyu aynali gonderir. Sol ve sagin dogru olmasi icin geri cevrilir.
+    kare = cv2.flip(kare, 1)
+
     sonuclar = model(
         kare,
         conf=0.4,

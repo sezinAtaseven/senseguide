@@ -15,12 +15,23 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        release {
+            // The debug key of this computer is enough to install the prototype from a file.
+            // An app store would need its own private key.
+            signingConfig signingConfigs.debug
+            ndk {
+                abiFilters "arm64-v8a", "armeabi-v7a"
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // The model and the private photos are in src/main/assets, which Git ignores.
+    // The model is in src/main/assets, which Git ignores.
     sourceSets.main.assets.srcDirs += "src/main/voice-assets"
 
     androidResources {

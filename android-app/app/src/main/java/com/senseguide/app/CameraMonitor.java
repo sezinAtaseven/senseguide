@@ -20,6 +20,7 @@ public final class CameraMonitor {
         return change(Message.CONNECTED, nowMillis);
     }
 
+    /** Call this only for a frame that is not old. */
     public Message frameProcessed(long nowMillis) {
         lastFrameMillis = nowMillis;
         return state == Message.FROZEN ? change(Message.RESUMED, nowMillis) : null;
@@ -27,6 +28,11 @@ public final class CameraMonitor {
 
     public Message disconnected(long nowMillis) {
         if (state == Message.LOST || state == Message.UNREACHABLE) {
+            return null;
+        }
+        if (state == Message.FROZEN) {
+            // The user already knows that there is no live image.
+            state = Message.LOST;
             return null;
         }
         return change(state == null ? Message.UNREACHABLE : Message.LOST, nowMillis);

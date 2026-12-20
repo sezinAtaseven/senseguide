@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -22,12 +23,21 @@ public class DecisionEngine {
     private static final int KARE_GENISLIGI = 320;
     private static final double GUVEN_ESIGI = 0.4;
 
+    /**
+     * The lowest confidence that update() uses. Such a weak detection cannot start an alert
+     * alone, but it can confirm a stronger one in the frames around it.
+     */
+    public static final float WEAK_CONFIDENCE = 0.25f;
+
     private static final int SMALL = 0;
     private static final int OBJECT = 1;
     private static final int PERSON = 2;
     private static final int VEHICLE = 3;
 
     private static final int MAX_FRAMES = 5;
+    private static final int MIN_VIEWS = 3;
+    /** The confidences of the recent frames together must reach this value. */
+    private static final double NEEDED_CONFIDENCE = 1.2;
     private static final long HISTORY_MILLIS = 3000;
     private static final long SLOW_FRAME_MILLIS = 200;
     private static final long VERY_SLOW_FRAME_MILLIS = 500;
@@ -37,6 +47,9 @@ public class DecisionEngine {
     private static final double CENTER_FACTOR = 0.8;
     private static final double NEAR_WIDTH = 0.7;
     private static final double REGION_MARGIN = 0.04;
+    /** An object that covers this part of the middle is in front, also with its center aside. */
+    private static final double BLOCKED_MIDDLE = 0.6;
+    private static final double BLOCKED_MARGIN = 0.1;
     private static final double SAME_OBJECT_DISTANCE = 0.1;
 
     private static final long ALERT_GAP_MILLIS = 2500;
@@ -120,7 +133,7 @@ public class DecisionEngine {
 
     private static final class FrameObjects {
         private final long millis;
-        /** For each object group and region, only the largest object. */
+        /** For each object group and region, only the largest object with a normal confidence. */
         private final Map<String, Seen> objects = new HashMap<>();
 
         private FrameObjects(long millis) {
@@ -134,6 +147,12 @@ public class DecisionEngine {
     private long lastAlertMillis;
     private boolean lastAlertUrgent;
     private boolean alerted;
+
+    /** The Turkish name of a model class. Classes without alerts keep their English name. */
+    public static String nameOf(String label) {
+        ObjectType type = TYPES.get(label);
+        return type == null ? label : type.name;
+    }
 
     public static String bolgeBul(int konum) {
         if (konum < 107) {
@@ -181,12 +200,12 @@ public class DecisionEngine {
         FrameObjects current = new FrameObjects(nowMillis);
         for (DetectedObject detection : detections) {
             ObjectType type = TYPES.get(detection.label);
-            if (type == null || detection.confidence < GUVEN_ESIGI) {
+            if (type == null || detection.confidence < WEAK_CONFIDENCE) {
                 continue;
             }
             Seen seen = measure(detection, type, width, height);
             Seen other = current.objects.get(seen.key());
-            if (other == null || seen.height > other.height) {
+            if (other == null || isClearer(seen, other)) {
                 current.objects.put(seen.key(), seen);
             }
         }
@@ -237,51 +256,74 @@ public class DecisionEngine {
         double center = (detection.left + detection.right) / 2.0 / width;
         double boxHeight = (detection.bottom - detection.top) / (double) height;
         double boxWidth = (detection.right - detection.left) / (double) width;
-        String region = findRegion(type.group, center);
+        String region = findRegion(type.group, center, boxWidth);
         double factor = region.equals("ORTA") ? CENTER_FACTOR : 1;
         boolean near = boxHeight >= type.nearHeight * factor || boxWidth >= NEAR_WIDTH * factor;
         return new Seen(type, region, center, boxHeight, near,
                 detection.confidence);
     }
 
+    /** A weak detection must not hide a normal one. */
+    private static boolean isClearer(Seen seen, Seen other) {
+        boolean normal = seen.confidence >= GUVEN_ESIGI;
+        boolean otherNormal = other.confidence >= GUVEN_ESIGI;
+        return normal == otherNormal ? seen.height > other.height : normal;
+    }
+
     /** Keeps the region of an object that moves only a little around a region border. */
-    private String findRegion(String group, double center) {
-        String region = regionOf(center);
-        if (frames.isEmpty() || (regionOf(center - REGION_MARGIN).equals(region)
-                && regionOf(center + REGION_MARGIN).equals(region))) {
+    private String findRegion(String group, double center, double boxWidth) {
+        String region = regionOf(center, boxWidth, BLOCKED_MIDDLE);
+        if (regionOf(center - REGION_MARGIN, boxWidth, BLOCKED_MIDDLE).equals(region)
+                && regionOf(center + REGION_MARGIN, boxWidth, BLOCKED_MIDDLE).equals(region)
+                && regionOf(center, boxWidth, BLOCKED_MIDDLE - BLOCKED_MARGIN).equals(region)
+                && regionOf(center, boxWidth, BLOCKED_MIDDLE + BLOCKED_MARGIN).equals(region)) {
             return region;
         }
-        double smallest = SAME_OBJECT_DISTANCE;
-        for (Seen seen : frames.getLast().objects.values()) {
-            double distance = Math.abs(seen.center - center);
-            if (seen.type.group.equals(group) && distance < smallest) {
-                smallest = distance;
-                region = seen.region;
+        for (Iterator<FrameObjects> i = frames.descendingIterator(); i.hasNext(); ) {
+            double smallest = SAME_OBJECT_DISTANCE;
+            String lastRegion = null;
+            for (Seen seen : i.next().objects.values()) {
+                double distance = Math.abs(seen.center - center);
+                if (seen.type.group.equals(group) && distance < smallest) {
+                    smallest = distance;
+                    lastRegion = seen.region;
+                }
+            }
+            if (lastRegion != null) {
+                return lastRegion;
             }
         }
         return region;
     }
 
-    private static String regionOf(double center) {
-        return bolgeBul((int) (center * KARE_GENISLIGI));
+    private static String regionOf(double center, double boxWidth, double blockedMiddle) {
+        double left = Math.max(center - boxWidth / 2, 1 / 3.0);
+        double right = Math.min(center + boxWidth / 2, 2 / 3.0);
+        return (right - left) * 3 >= blockedMiddle ? "ORTA"
+                : bolgeBul((int) (center * KARE_GENISLIGI));
     }
 
     /**
-     * Returns the recent views of an object, or null if it was not seen often enough.
-     * Normally an object must be in 3 of the last 5 frames. With a slow camera this would take
-     * seconds, so 2 of the last 3 frames are enough. With a very slow camera, one frame is
-     * enough if the model is quite sure.
+     * Returns the recent views of an object, or null if it was not seen clearly enough.
+     * The current view must reach the normal limit. Normally an object must be in 3 of the last
+     * 5 frames. If the model is sure, 2 frames in a row are enough. With a slow camera this
+     * would take seconds, so 2 of the last 3 frames are enough. With a very slow camera, one
+     * frame is enough if the model is quite sure.
      */
     private List<Seen> confirmed(Seen seen) {
+        if (seen.confidence < GUVEN_ESIGI) {
+            return null;
+        }
         int count = frames.size();
         long frameMillis = count < 2 ? 0
                 : (frames.getLast().millis - frames.getFirst().millis) / (count - 1);
         boolean slow = frameMillis > SLOW_FRAME_MILLIS;
-        int window = slow ? 3 : 5;
-        int needed = slow ? 2 : 3;
-        if (frameMillis > VERY_SLOW_FRAME_MILLIS && seen.confidence >= STRONG_CONFIDENCE) {
-            needed = 1;
-        }
+        int window = slow ? 3 : MAX_FRAMES;
+        boolean oneIsEnough = frameMillis > VERY_SLOW_FRAME_MILLIS
+                && seen.confidence >= STRONG_CONFIDENCE;
+        double sum = 0;
+        // True if the object is also in the frame directly before the current one.
+        boolean inARow = false;
         List<Seen> recent = new ArrayList<>();
         int skip = Math.max(0, count - window);
         for (FrameObjects frame : frames) {
@@ -292,9 +334,15 @@ public class DecisionEngine {
             Seen same = frame.objects.get(seen.key());
             if (same != null) {
                 recent.add(same);
+                sum += same.confidence;
+            }
+            if (frame != frames.getLast()) {
+                inARow = same != null;
             }
         }
-        return recent.size() >= needed ? recent : null;
+        boolean enough = slow ? recent.size() >= 2 && sum >= 2 * GUVEN_ESIGI
+                : (recent.size() >= MIN_VIEWS || inARow) && sum >= NEEDED_CONFIDENCE;
+        return oneIsEnough || enough ? recent : null;
     }
 
     private boolean shouldAlert(Seen seen, boolean near, long nowMillis) {

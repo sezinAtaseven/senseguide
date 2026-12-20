@@ -58,7 +58,8 @@ public final class DetectionView extends View {
             rect.set(offsetX + detection.left * scale, offsetY + detection.top * scale,
                     offsetX + detection.right * scale, offsetY + detection.bottom * scale);
             canvas.drawRect(rect, boxPaint);
-            String text = String.format(Locale.US, "%s %.2f", detection.label, detection.confidence);
+            String text = String.format(Locale.US, "%s %.2f",
+                    DecisionEngine.nameOf(detection.label), detection.confidence);
             float bottom = rect.top + textPaint.getTextSize() * 1.2f;
             canvas.drawRect(rect.left, rect.top, rect.left + textPaint.measureText(text), bottom,
                     textBackground);

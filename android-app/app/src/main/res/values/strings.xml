@@ -1,25 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SenseGuide</string>
-    <string name="photo_description">Tespit kutularıyla test fotoğrafı</string>
-    <string name="running">Model çalışıyor…</string>
-    <string name="timing">Ön işleme: %1$.1f ms, model: %2$.1f ms (%3$d çalıştırmanın ortancası)</string>
-    <string name="detection_row">%1$s %2$.2f  [%3$.0f, %4$.0f, %5$.0f, %6$.0f]</string>
-    <string name="no_detection">Tespit yok. Bu, engel olmadığı anlamına gelmez.</string>
     <string name="error">Hata: %1$s</string>
 
-    <string name="live_title">Canlı kamera</string>
-    <string name="live_address_hint">Kameranın IP adresi</string>
+    <string name="live_address_label">Kamera adresi</string>
+    <string name="live_address_hint">Örnek: 192.168.1.20</string>
     <string name="live_wrong_address">Geçersiz IP adresi</string>
-    <string name="live_connect">Bağlan</string>
+    <string name="live_connect">Başlat</string>
     <string name="live_stop">Durdur</string>
-    <string name="live_stopped">Kamera bağlı değil</string>
-    <string name="live_connecting">Bağlanıyor…</string>
-    <string name="live_connected">Canlı görüntü (kopma: %1$d)</string>
-    <string name="live_late">Görüntü gecikiyor, ekrandaki kare eski olabilir</string>
-    <string name="live_reconnecting">Kameraya ulaşılamıyor, yeniden deneniyor (kopma: %1$d)</string>
-    <string name="live_description">Tespit kutularıyla canlı kamera görüntüsü</string>
-    <string name="live_stats">Alınan: %1$.1f FPS, işlenen: %2$.1f FPS\nModel: %3$.1f ms, uygulama içi gecikme: %4$.1f ms</string>
+    <string name="live_stopped">Kamera kapalı</string>
+    <string name="live_connecting">Kameraya bağlanılıyor…</string>
+    <string name="live_connected">Kamera bağlı</string>
+    <string name="live_late">Görüntü gecikiyor</string>
+    <string name="live_reconnecting">Kameraya ulaşılamıyor, yeniden deneniyor</string>
+    <string name="live_stats">%1$.1f görüntü/sn, model %2$.0f ms, uygulama içi gecikme %3$.0f ms\nKopma sayısı: %4$d</string>
 
     <string name="alert_none">Yeni uyarı yok. Bu, yolun güvenli olduğu anlamına gelmez.</string>
     <string name="alert_no_image">Canlı görüntü yok, engeller için uyarı verilemiyor.</string>
@@ -29,8 +23,12 @@
     <string name="sound_ready">Sesli uyarı açık</string>
     <string name="sound_muted">Sesli uyarı kapalı</string>
     <string name="sound_zero">Cihazın medya sesi kapalı, uyarılar duyulmaz</string>
-    <string name="sound_missing">Uyarı sesleri açılamadı, sesli uyarı verilemiyor</string>
-    <string name="vibration_missing">Bu cihazda titreşim yok</string>
+    <string name="sound_missing">Ses çalınamıyor, sesli uyarı verilemiyor</string>
+    <string name="prototype_warning">Bu uygulama bir araştırma prototipidir. Her engeli göremez. Baston veya rehber köpek yerine kullanmayın.</string>
+
+    <!-- These texts are spoken. python/make_voice_files.py makes their sound files. -->
+    <string name="speech_connecting">Kameraya bağlanılıyor</string>
+    <string name="speech_address">Kamera adresini girin</string>
     <string name="speech_connected">Kamera bağlandı</string>
     <string name="speech_resumed">Görüntü geri geldi</string>
     <string name="speech_frozen">Dikkat, görüntü dondu</string>
@@ -38,5 +36,6 @@
     <string name="speech_unreachable">Kameraya ulaşılamıyor</string>
     <string name="speech_stopped">Kamera durduruldu</string>
     <string name="speech_error">Dikkat, nesne tespiti durdu</string>
+    <string name="speech_muted">Ses kapatıldı</string>
     <string name="speech_unmuted">Ses açık</string>
 </resources>

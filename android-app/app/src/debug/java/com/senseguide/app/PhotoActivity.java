@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Runs the model on one fixed photo and shows the result. */
-public final class MainActivity extends Activity {
+public final class PhotoActivity extends Activity {
     private static final String TAG = "SenseGuide";
     private static final String PHOTO_FILE = "photo.jpg";
     private static final int WARM_UP_RUNS = 3;
@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_photo);
         findViewById(R.id.open_live).setOnClickListener(
                 view -> startActivity(new Intent(this, LiveActivity.class)));
         worker.execute(this::detectPhoto);

@@ -9,20 +9,28 @@ package com.senseguide.app;
 public final class FrameClock {
     private static final double MAX_LATE_SECONDS = 1.5;
     private static final long MAX_WAIT_NANOS = 500_000_000L;
+    /**
+     * One clock can run slightly faster than the other. Without this allowance, all frames
+     * would look old after some hours.
+     */
+    private static final double MAX_CLOCK_DRIFT = 0.0005;
 
     private double smallestOffset = Double.MAX_VALUE;
+    private long lastNanos;
 
     /** True if an alert from this frame could be about an old situation. */
     public synchronized boolean isOld(Frame frame, long nowNanos) {
-        if (nowNanos - frame.receivedNanos > MAX_WAIT_NANOS) {
-            return true;
-        }
+        boolean old = nowNanos - frame.receivedNanos > MAX_WAIT_NANOS;
         if (frame.cameraSeconds < 0) {
-            return false;
+            return old;
         }
         double offset = frame.receivedNanos / 1e9 - frame.cameraSeconds;
+        if (smallestOffset != Double.MAX_VALUE) {
+            smallestOffset += (frame.receivedNanos - lastNanos) / 1e9 * MAX_CLOCK_DRIFT;
+        }
+        lastNanos = frame.receivedNanos;
         smallestOffset = Math.min(smallestOffset, offset);
-        return offset - smallestOffset > MAX_LATE_SECONDS;
+        return old || offset - smallestOffset > MAX_LATE_SECONDS;
     }
 
     /** A restarted camera starts its clock again. */

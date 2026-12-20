@@ -63,16 +63,15 @@ public class VoiceFilesTest {
             count++;
             assertNotNull("not recorded: " + matcher.group(1), files.find(matcher.group(1)));
         }
-        assertEquals(8, count);
+        assertEquals(11, count);
     }
 
     @Test
     public void recordingIsShortAndStartsWithoutSilence() {
         VoiceFiles.Clip clip = files.find("Dikkat! Önünüzde yakın sandalye");
-        double seconds = clip.samples.length / 2.0 / clip.sampleRate;
+        double seconds = (double) clip.samples.length / clip.sampleRate;
         assertTrue("seconds: " + seconds, seconds > 1 && seconds < 3);
-        int first = Math.abs((short) ((clip.samples[0] & 0xff) | clip.samples[1] << 8));
-        assertTrue("first sample: " + first, first > 0);
+        assertTrue("first sample: " + clip.samples[0], Math.abs(clip.samples[0]) > 100);
     }
 
     @Test
@@ -91,7 +90,7 @@ public class VoiceFilesTest {
     private static String alertFor(String label, int center, int height) {
         DecisionEngine engine = new DecisionEngine();
         DecisionEngine.Alert alert = null;
-        for (int frame = 0; frame < 3; frame++) {
+        for (int frame = 0; frame < 3 && alert == null; frame++) {
             alert = engine.update(Collections.singletonList(new DetectedObject(0,
                     label, 0.9f, center - 10, 240 - height, center + 10, 240)),
                     320, 240, 1000 + frame * 100);

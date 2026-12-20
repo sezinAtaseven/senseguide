@@ -106,6 +106,44 @@ public class DecisionEngineTest {
     }
 
     @Test
+    public void twoFramesInARowAreEnoughIfTheModelIsSure() {
+        DetectedObject person = object("person", 0.5, 0.9, 0.8);
+        play(5);
+        assertNull(frame(100, person));
+        assertNotNull(frame(100, person));
+    }
+
+    @Test
+    public void weakDetectionsOnlyConfirmANormalOne() {
+        DetectedObject weak = object("chair", 0.5, 0.6, 0.35);
+        assertEquals(0, play(30, weak).size());
+        // The normal detection comes after enough weak ones.
+        assertNotNull(frame(100, object("chair", 0.5, 0.6, 0.5)));
+    }
+
+    @Test
+    public void tooWeakDetectionsAreIgnored() {
+        play(10, object("chair", 0.5, 0.6, 0.2));
+        assertNull(frame(100, object("chair", 0.5, 0.6, 0.5)));
+    }
+
+    @Test
+    public void aWeakDetectionDoesNotHideANormalOne() {
+        assertEquals(Arrays.asList("Dikkat! Önünüzde yakın sandalye"),
+                play(5, object("chair", 0.5, 0.6), object("chair", 0.55, 0.9, 0.3)));
+    }
+
+    @Test
+    public void anObjectThatBlocksTheMiddleIsInFront() {
+        // The center is at the left side, but the object covers most of the middle.
+        DetectedObject person = new DetectedObject(0, "person", 0.55f, 0, 20, 205, 240);
+        assertEquals(Arrays.asList("Dikkat! Önünüzde yakın insan"), play(5, person));
+        play(100);
+        DetectedObject aside = new DetectedObject(0, "person", 0.55f, 0, 20, 150, 240);
+        assertEquals(Arrays.asList("Solunuzda yakın insan"), play(5, aside));
+    }
+
+    @Test
     public void slowCameraNeedsTwoFrames() {
         DetectedObject chair = object("chair", 0.5, 0.6);
         for (int i = 0; i < 5; i++) {
@@ -127,7 +165,7 @@ public class DecisionEngineTest {
 
     @Test
     public void framesBeforeALongGapAreForgotten() {
-        DetectedObject chair = object("chair", 0.5, 0.6, 0.9);
+        DetectedObject chair = object("chair", 0.5, 0.6);
         assertNull(frame(100, chair));
         assertNull(frame(100, chair));
         assertNull(frame(5000, chair));

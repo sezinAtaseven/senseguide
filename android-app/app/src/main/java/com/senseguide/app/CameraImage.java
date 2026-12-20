@@ -20,7 +20,10 @@ public final class CameraImage {
         }
         Matrix flip = new Matrix();
         flip.setScale(-1, 1);
-        return Bitmap.createBitmap(mirrored, 0, 0, mirrored.getWidth(), mirrored.getHeight(),
-                flip, false);
+        Bitmap image = Bitmap.createBitmap(mirrored, 0, 0, mirrored.getWidth(),
+                mirrored.getHeight(), flip, false);
+        // About 10 images are opened each second, so the memory is returned at once.
+        mirrored.recycle();
+        return image;
     }
 }

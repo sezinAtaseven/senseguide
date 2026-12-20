@@ -2,19 +2,24 @@ package com.senseguide.app;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +28,8 @@ import java.util.Locale;
 public final class LiveActivity extends Activity {
     private static final String TAG = "SenseGuideLive";
     private static final String ADDRESS_KEY = "camera_address";
+    private static final String RUNNING_KEY = "running";
+    private static final String MUTED_KEY = "muted";
     private static final long STATS_INTERVAL_MILLIS = 2000;
     private static final long LATE_CHECK_MILLIS = 250;
     private static final long LATE_NANOS = 1_000_000_000L;
@@ -42,8 +49,9 @@ public final class LiveActivity extends Activity {
     private TextView soundText;
     private Button muteButton;
     private VoiceAlerts voice;
-    private VibrationAlerts vibration;
     private boolean muted;
+    /** True while the user wants to use the camera, also when the app is in the background. */
+    private boolean running;
     private Session session;
 
     /** One connection with its threads. Results of an old session are ignored. */
@@ -105,7 +113,7 @@ public final class LiveActivity extends Activity {
                 }
                 // An old image must not look like a live one.
                 photoView.show(null, Collections.emptyList());
-                statusText.setText(getString(R.string.live_reconnecting, disconnections));
+                statusText.setText(R.string.live_reconnecting);
                 decisionEngine.clearFrames();
                 tell(monitor.disconnected(nowMillis()));
             });
@@ -120,8 +128,11 @@ public final class LiveActivity extends Activity {
                         Log.w(TAG, "damaged frame skipped");
                         continue;
                     }
-                    List<DetectedObject> detections =
-                            detector.detect(image, ObjectDetector.MIN_CONFIDENCE);
+                    // The decision engine also uses weak detections. The screen does not.
+                    List<DetectedObject> all =
+                            detector.detect(image, DecisionEngine.WEAK_CONFIDENCE);
+                    List<DetectedObject> detections = new ArrayList<>(all);
+                    detections.removeIf(d -> d.confidence < ObjectDetector.MIN_CONFIDENCE);
                     double inference = detector.getInferenceMillis();
                     Log.d(TAG, describe(detections));
                     post(() -> {
@@ -133,8 +144,13 @@ public final class LiveActivity extends Activity {
                             }
                             stats.frameProcessed(inference,
                                     (System.nanoTime() - frame.receivedNanos) / 1e6);
-                            tell(monitor.frameProcessed(nowMillis()));
-                            decide(frame, image, detections);
+                            if (frameClock.isOld(frame, System.nanoTime())) {
+                                // If only old frames come, the monitor says that the image froze.
+                                Log.w(TAG, "old frame, no decision");
+                            } else {
+                                tell(monitor.frameProcessed(nowMillis()));
+                                decide(frame, image, all);
+                            }
                         }
                     });
                 }
@@ -143,28 +159,23 @@ public final class LiveActivity extends Activity {
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "Detection failed", e);
                 post(() -> {
+                    running = false;
                     disconnect();
                     statusText.setText(getString(R.string.error, e.getMessage()));
                     say(getString(R.string.speech_error));
-                    vibration.cameraProblem();
                 });
             }
         }
 
         private void decide(Frame frame, Bitmap image, List<DetectedObject> detections) {
-            if (frameClock.isOld(frame, System.nanoTime())) {
-                Log.w(TAG, "old frame, no decision");
-                return;
-            }
             DecisionEngine.Alert alert = decisionEngine.update(detections,
                     image.getWidth(), image.getHeight(), frame.receivedNanos / 1_000_000);
             if (alert != null) {
                 Log.i(TAG, String.format(Locale.US, "ALERT %s (urgent=%b, %.0f ms after the frame)",
                         alert.text, alert.urgent,
                         (System.nanoTime() - frame.receivedNanos) / 1e6));
-                showAlert(alert.text);
+                showAlert(alert);
                 say(alert.text);
-                vibration.obstacle(alert.urgent);
             }
         }
 
@@ -194,16 +205,17 @@ public final class LiveActivity extends Activity {
             }
             say(getString(text));
             handler.removeCallbacks(clearAlert);
-            alertText.setText(monitor.isLive() ? R.string.alert_none : R.string.alert_no_image);
-            if (!monitor.isLive()) {
-                vibration.cameraProblem();
+            if (monitor.isLive()) {
+                clearAlert();
+            } else {
+                showNoImage(true);
             }
         }
 
         private void showConnected() {
             late = false;
             lastShownNanos = System.nanoTime();
-            statusText.setText(getString(R.string.live_connected, disconnections));
+            statusText.setText(R.string.live_connected);
         }
 
         private void checkLateImage() {
@@ -239,20 +251,56 @@ public final class LiveActivity extends Activity {
         muteButton.setOnClickListener(view -> setMuted(!muted));
         // The volume keys change the volume of the alerts.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        vibration = new VibrationAlerts(this);
         settings = getPreferences(MODE_PRIVATE);
         addressField.setText(settings.getString(ADDRESS_KEY, ""));
         connectButton.setOnClickListener(view -> {
-            if (session == null) {
+            running = session == null;
+            if (running) {
                 connect();
             } else {
                 disconnect();
                 say(getString(R.string.speech_stopped));
             }
         });
+        if (savedInstanceState == null) {
+            // Nobody should have to find a button first, so the app starts with the last address.
+            running = settings.contains(ADDRESS_KEY);
+        } else {
+            running = savedInstanceState.getBoolean(RUNNING_KEY);
+            muted = savedInstanceState.getBoolean(MUTED_KEY);
+        }
+        showMuteButton();
+        arrange(getResources().getConfiguration());
     }
 
-    /** The voice opens again each time, because the user can install it in the settings. */
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        arrange(configuration);
+    }
+
+    /** Puts the controls and the picture side by side on a wide screen. */
+    private void arrange(Configuration configuration) {
+        boolean wide = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        this.<LinearLayout>findViewById(R.id.root)
+                .setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        arrange(findViewById(R.id.controls), wide, wide ? 1 : 2);
+        arrange(findViewById(R.id.preview), wide, 1);
+    }
+
+    private static void arrange(View part, boolean wide, float weight) {
+        int full = ViewGroup.LayoutParams.MATCH_PARENT;
+        part.setLayoutParams(new LinearLayout.LayoutParams(
+                wide ? 0 : full, wide ? full : 0, weight));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(RUNNING_KEY, running);
+        state.putBoolean(MUTED_KEY, muted);
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -268,13 +316,25 @@ public final class LiveActivity extends Activity {
             }
         });
         showSound();
+        if (running) {
+            connect();
+        }
     }
 
-    /** The camera stops when the app is not visible. */
+    /**
+     * The camera stops when the app is not visible, for example after the screen is locked.
+     * The user must know this, because there are no alerts until the app is open again.
+     */
     @Override
     protected void onStop() {
-        disconnect();
-        voice.close();
+        if (session != null && !isChangingConfigurations()) {
+            disconnect();
+            say(getString(R.string.speech_stopped));
+            voice.closeAfterSpeech();
+        } else {
+            disconnect();
+            voice.close();
+        }
         super.onStop();
     }
 
@@ -290,7 +350,10 @@ public final class LiveActivity extends Activity {
         String address = addressField.getText().toString().trim();
         String url = CameraAddress.toStreamUrl(address);
         if (url == null) {
+            running = false;
             addressField.setError(getString(R.string.live_wrong_address));
+            addressField.requestFocus();
+            say(getString(R.string.speech_address));
             return;
         }
         settings.edit().putString(ADDRESS_KEY, address).apply();
@@ -300,6 +363,7 @@ public final class LiveActivity extends Activity {
         addressField.setEnabled(false);
         connectButton.setText(R.string.live_stop);
         statusText.setText(R.string.live_connecting);
+        say(getString(R.string.speech_connecting));
         session = new Session(url);
         session.start();
         handler.postDelayed(showStats, STATS_INTERVAL_MILLIS);
@@ -320,20 +384,19 @@ public final class LiveActivity extends Activity {
         statusText.setText(R.string.live_stopped);
         statsText.setText("");
         handler.removeCallbacks(clearAlert);
-        alertText.setText(R.string.alert_no_image);
+        showNoImage(false);
         voice.stop();
-        vibration.stop();
     }
 
     private void setMuted(boolean newMuted) {
         muted = newMuted;
-        muteButton.setText(muted ? R.string.alert_unmute : R.string.alert_mute);
-        if (muted) {
-            voice.stop();
-        } else {
-            say(getString(R.string.speech_unmuted));
-        }
+        voice.speak(getString(muted ? R.string.speech_muted : R.string.speech_unmuted));
+        showMuteButton();
         showSound();
+    }
+
+    private void showMuteButton() {
+        muteButton.setText(muted ? R.string.alert_unmute : R.string.alert_mute);
     }
 
     private void say(String text) {
@@ -342,14 +405,27 @@ public final class LiveActivity extends Activity {
         }
     }
 
-    private void showAlert(String text) {
-        alertText.setText(text);
+    private void showAlert(DecisionEngine.Alert alert) {
+        alertText.setText(alert.text);
+        setAlertColors(alert.urgent ? R.color.card_urgent : R.color.card, R.color.text);
         handler.removeCallbacks(clearAlert);
         handler.postDelayed(clearAlert, ALERT_SHOWN_MILLIS);
     }
 
     private void clearAlert() {
         alertText.setText(R.string.alert_none);
+        setAlertColors(R.color.card, R.color.text);
+    }
+
+    private void showNoImage(boolean problem) {
+        alertText.setText(R.string.alert_no_image);
+        setAlertColors(problem ? R.color.card_problem : R.color.card,
+                problem ? R.color.text_dark : R.color.text);
+    }
+
+    private void setAlertColors(int card, int text) {
+        alertText.setBackgroundTintList(getColorStateList(card));
+        alertText.setTextColor(getColor(text));
     }
 
     /** Shows why the user may not hear an alert. */
@@ -368,9 +444,6 @@ public final class LiveActivity extends Activity {
             text = R.string.sound_ready;
         }
         String message = getString(text);
-        if (!vibration.isSupported()) {
-            message += "\n" + getString(R.string.vibration_missing);
-        }
         if (!message.contentEquals(soundText.getText())) {
             soundText.setText(message);
         }
@@ -389,7 +462,7 @@ public final class LiveActivity extends Activity {
         showSound();
         LiveStats.Snapshot s = session.stats.takeSnapshot(System.nanoTime());
         statsText.setText(s.appDelayMillis < 0 ? "" : getString(R.string.live_stats,
-                s.receivedFps, s.processedFps, s.inferenceMillis, s.appDelayMillis));
+                s.processedFps, s.inferenceMillis, s.appDelayMillis, session.disconnections));
         Log.i(TAG, String.format(Locale.US, "STATS received=%.1f processed=%.1f dropped=%d "
                         + "inference=%.1f delay=%.1f maxDelay=%.1f maxGap=%.0f",
                 s.receivedFps, s.processedFps, s.dropped, s.inferenceMillis, s.appDelayMillis,

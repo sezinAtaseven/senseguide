@@ -18,7 +18,7 @@ The Android app has two screens. The first screen runs the LiteRT model on one f
 
 The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs on the Android device. The app does not use an online service or an external server.
 
-The live camera screen also warns the user. `DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection. The app can also use vibration if the device supports it.
+The live camera screen also warns the user. `DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection.
 
 ## Technologies
 
@@ -144,11 +144,9 @@ The app uses a Turkish voice of the device if one is installed for offline use. 
 - The app connects again after a lost connection. It removes the last image when the connection is lost and shows a warning when the image is late.
 - The Android app uses `DecisionEngine` to choose the most important object and gives Turkish voice alerts without an internet connection.
 - The app tells the user about a lost connection or a frozen image. The voice can be turned off.
-- The app has vibration alerts, but we have not tested them on a real device yet.
 
 ## Upcoming Features
 
-- Test vibration alerts on a phone.
 - Improve the size limits for close objects with more real tests.
 - Optimize the camera setup and detection model.
 - Train a model for the project's needs.
@@ -245,7 +243,7 @@ The camera speed is not stable. In other camera positions, the app received only
 
 #### Voice Alert Test
 
-- Added the decision engine, Turkish voice alerts, vibration, and camera connection messages to the Android app.
+- Added the decision engine, Turkish voice alerts, and camera connection messages to the Android app.
 - Tested the rules on the tablet with a simulated camera: left, front, and right, close and far objects, several objects, one wrong frame, old images, a slow camera, a frozen image, and a lost connection. All alerts were as expected.
 - Found that the real camera sends a mirrored image, so left and right were wrong. Corrected this in the app and checked it with mirrored test images.
 - The Turkish voice of Google could not be downloaded to the tablet, and other apps cannot use the Samsung voice. We added our own sound files, so the app does not need them.
@@ -269,7 +267,7 @@ SenseGuide AI is a research prototype. It should not be relied on for safe navig
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
 - The live camera speed changes a lot and can fall below the 8 FPS target. A voice alert can come more than two seconds late or not at all, so the app can miss an obstacle.
-- The Android app was tested on one tablet, but not on a phone. The tablet has no vibration motor, so vibration is not tested.
+- The Android app was tested on one tablet, but not on a phone.
 - The limits for "close" are first values and are not a real distance. Wrong detections can cause wrong alerts.
 - The app knows only 16 object types. It does not warn about walls, stairs, holes, or doors.
 - The Python scripts do not correct the mirrored camera image yet, so left and right can be wrong in the computer prototype.

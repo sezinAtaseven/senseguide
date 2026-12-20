@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_title">Canlı kamera</string>
+    <string name="photo_description">Tespit kutularıyla test fotoğrafı</string>
+    <string name="running">Model çalışıyor…</string>
+    <string name="timing">Ön işleme: %1$.1f ms, model: %2$.1f ms (%3$d çalıştırmanın ortancası)</string>
+    <string name="detection_row">%1$s %2$.2f  [%3$.0f, %4$.0f, %5$.0f, %6$.0f]</string>
+    <string name="no_detection">Tespit yok. Bu, engel olmadığı anlamına gelmez.</string>
+</resources>

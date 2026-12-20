@@ -7,4 +7,5 @@ local.properties
 
 # Created by python/prepare_android_assets.py (model files and private test photos)
 app/src/main/assets/
+app/src/debug/assets/
 app/src/androidTest/assets/

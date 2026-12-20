@@ -30,6 +30,9 @@ OBJECTS = ["insan", "sandalye", "koltuk", "masa", "yatak", "bank", "saksı",
            "bavul", "köpek", "kedi"]
 SMALL_OBJECTS = ["şişe"]
 MESSAGES = [
+    "Kameraya bağlanılıyor",
+    "Kamera adresini girin",
+    "Ses kapatıldı",
     "Kamera bağlandı",
     "Görüntü geri geldi",
     "Dikkat, görüntü dondu",

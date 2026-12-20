@@ -49,7 +49,10 @@ public class CameraMonitorTest {
         assertEquals(Message.RESUMED, monitor.frameProcessed(3500));
         assertNull(monitor.frameProcessed(3600));
         assertEquals(Message.FROZEN, monitor.check(6000));
-        assertEquals(Message.LOST, monitor.disconnected(6500));
+        // The user already knows about the problem, so the next message waits.
+        assertNull(monitor.disconnected(6500));
+        assertNull(monitor.check(20900));
+        assertEquals(Message.LOST, monitor.check(21000));
     }
 
     @Test
@@ -64,6 +67,19 @@ public class CameraMonitorTest {
         assertTrue(clock.isOld(frame(103.0, 10), (long) 103.6e9));
         // Without a time stamp only the waiting time in the app is known.
         assertFalse(clock.isOld(frame(110.0, -1), (long) 110.1e9));
+    }
+
+    @Test
+    public void aSlowCameraClockDoesNotMakeAllFramesOld() {
+        FrameClock clock = new FrameClock();
+        // The camera clock loses 1 second each hour. After 5 hours the frames are still live.
+        for (int second = 0; second < 5 * 3600; second++) {
+            double camera = Math.floor(second * (1 - 1 / 3600.0));
+            assertFalse("second " + second, clock.isOld(frame(100 + second, camera),
+                    (long) ((100.05 + second) * 1e9)));
+        }
+        double camera = Math.floor((5 * 3600 - 3) * (1 - 1 / 3600.0));
+        assertTrue(clock.isOld(frame(100 + 5 * 3600, camera), (long) ((100.05 + 5 * 3600) * 1e9)));
     }
 
     @Test

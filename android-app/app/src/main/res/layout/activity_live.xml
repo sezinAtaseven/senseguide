@@ -1,89 +1,134 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- LiveActivity puts the two parts side by side on a wide screen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <ScrollView
+        android:id="@+id/controls"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_height="0dp"
+        android:layout_weight="2">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:text="@string/app_name"
+                android:textColor="@color/text"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                tools:targetApi="p" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingVertical="8dp"
+                android:text="@string/live_stopped"
+                android:textColor="@color/text"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/alert"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/card"
+                android:gravity="center_vertical"
+                android:minHeight="128dp"
+                android:padding="20dp"
+                android:text="@string/alert_no_image"
+                android:textColor="@color/text"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/connect"
+                style="@style/BigButton"
+                android:background="@drawable/button_primary"
+                android:minHeight="96dp"
+                android:text="@string/live_connect"
+                android:textColor="@color/text_dark"
+                android:textSize="28sp" />
+
+            <Button
+                android:id="@+id/mute"
+                style="@style/BigButton"
+                android:background="@drawable/button_outline"
+                android:minHeight="80dp"
+                android:text="@string/alert_mute"
+                android:textColor="@color/text"
+                android:textSize="24sp" />
+
+            <TextView
+                android:id="@+id/sound"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingVertical="12dp"
+                android:text="@string/sound_starting"
+                android:textColor="@color/text"
+                android:textSize="20sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@id/address"
+                android:paddingTop="12dp"
+                android:text="@string/live_address_label"
+                android:textColor="@color/text"
+                android:textSize="20sp" />
 
             <EditText
                 android:id="@+id/address"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:hint="@string/live_address_hint"
                 android:imeOptions="actionDone|flagNoExtractUi"
                 android:importantForAutofill="no"
                 android:inputType="textUri"
-                android:maxLines="1" />
-
-            <Button
-                android:id="@+id/connect"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/live_connect" />
-
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingVertical="8dp"
-            android:text="@string/live_stopped"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/alert"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minLines="2"
-            android:text="@string/alert_no_image"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingBottom="8dp">
+                android:maxLines="1"
+                android:minHeight="64dp"
+                android:textColor="@color/text"
+                android:textSize="24sp" />
 
             <TextView
-                android:id="@+id/sound"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/sound_starting"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/mute"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="64dp"
-                android:text="@string/alert_mute" />
+                android:paddingTop="16dp"
+                android:text="@string/prototype_warning"
+                android:textColor="@color/text"
+                android:textSize="18sp" />
 
         </LinearLayout>
+
+    </ScrollView>
+
+    <!-- The picture is for a helper who can see. A screen reader skips it. -->
+    <LinearLayout
+        android:id="@+id/preview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="vertical"
+        android:padding="20dp">
 
         <com.senseguide.app.DetectionView
             android:id="@+id/camera"
+            android:background="@drawable/card"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:contentDescription="@string/live_description" />
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/stats"
@@ -91,9 +136,9 @@
             android:layout_height="wrap_content"
             android:minLines="2"
             android:paddingTop="8dp"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="@color/text"
             android:textSize="16sp" />
 
     </LinearLayout>
 
-</FrameLayout>
+</LinearLayout>

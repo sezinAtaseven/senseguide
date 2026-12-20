@@ -23,6 +23,7 @@ public final class CameraStream {
     private final Listener listener;
     private final Thread thread = new Thread(this::run, "camera-stream");
     private volatile boolean stopped;
+    private volatile HttpURLConnection current;
 
     public CameraStream(String url, LatestFrame latestFrame, Listener listener) {
         this.url = url;
@@ -37,13 +38,19 @@ public final class CameraStream {
     public void stop() {
         stopped = true;
         thread.interrupt();
+        // The camera has only one viewer at a time, so a waiting connection is closed now.
+        HttpURLConnection connection = current;
+        if (connection != null) {
+            new Thread(connection::disconnect, "camera-close").start();
+        }
     }
 
     private void run() {
         while (!stopped) {
             try {
                 readFrames();
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
+                // Closing a connection from another thread can also cause a RuntimeException.
                 latestFrame.clear();
                 if (!stopped) {
                     listener.onDisconnected(e.toString());
@@ -60,8 +67,16 @@ public final class CameraStream {
     }
 
     private void readFrames() throws IOException {
+        String settingsHost = CameraAddress.toSettingsHost(url);
+        if (settingsHost != null) {
+            CameraSettings.prepare(settingsHost);
+        }
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        current = connection;
         try {
+            if (stopped) {
+                return;
+            }
             connection.setConnectTimeout(TIMEOUT_MILLIS);
             connection.setReadTimeout(TIMEOUT_MILLIS);
             connection.setUseCaches(false);
@@ -84,6 +99,7 @@ public final class CameraStream {
                 listener.onFrame(frame, latestFrame.put(frame));
             }
         } finally {
+            current = null;
             connection.disconnect();
         }
     }

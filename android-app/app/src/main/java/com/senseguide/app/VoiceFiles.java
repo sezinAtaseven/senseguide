@@ -23,9 +23,9 @@ public final class VoiceFiles {
     /** One recorded text as 16-bit mono sound. */
     public static final class Clip {
         public final int sampleRate;
-        public final byte[] samples;
+        public final short[] samples;
 
-        private Clip(int sampleRate, byte[] samples) {
+        private Clip(int sampleRate, short[] samples) {
             this.sampleRate = sampleRate;
             this.samples = samples;
         }
@@ -72,8 +72,10 @@ public final class VoiceFiles {
         if (!simple || size <= 0 || size > 1_000_000) {
             throw new IOException("Unexpected WAV format");
         }
-        byte[] samples = new byte[size];
-        data.readFully(samples);
+        byte[] sound = new byte[size];
+        data.readFully(sound);
+        short[] samples = new short[size / 2];
+        ByteBuffer.wrap(sound).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples);
         return new Clip(header.getInt(24), samples);
     }
 }
