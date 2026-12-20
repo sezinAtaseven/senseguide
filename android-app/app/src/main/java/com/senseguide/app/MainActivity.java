@@ -1,6 +1,7 @@
 package com.senseguide.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -27,6 +28,8 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        findViewById(R.id.open_live).setOnClickListener(
+                view -> startActivity(new Intent(this, LiveActivity.class)));
         worker.execute(this::detectPhoto);
     }
 

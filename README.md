@@ -14,9 +14,11 @@ Pressing `S` in the Python preview saves the current frame's detections to `dete
 
 ### Android App
 
-The first version of the Android app runs the LiteRT model on one fixed photo. It shows the photo with bounding boxes, class labels, confidence scores, and processing times.
+The Android app has two screens. The first screen runs the LiteRT model on one fixed photo. The second screen shows the live ESP32-CAM stream. Both screens show bounding boxes, class labels, confidence scores, and processing times.
 
-The finished app would receive the ESP32-CAM stream, run object detection on the phone with LiteRT, and use the decision logic to trigger Turkish voice alerts and vibration.
+The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs on the Android device. The app does not use an online service or an external server.
+
+The finished app would also use the decision logic to trigger Turkish voice alerts and vibration.
 
 ## Technologies
 
@@ -86,6 +88,20 @@ The last command compares the app with Python on four images. Each object with a
 
 The copied model and photos stay on your computer because Git ignores them. An APK file contains the test photo, so do not share it if the photo is private.
 
+### Live Camera
+
+1. Connect the ESP32-CAM and the Android device to the same Wi-Fi network. The network does not need internet access.
+2. Open the app and tap **Canlı kamera** (Live camera).
+3. Enter the IP address of the camera and tap **Bağlan** (Connect). The app remembers the address.
+
+The camera can send its stream to only one device at a time. Close other programs that show the stream.
+
+In our tests, the camera connection was better with a 10 MHz camera clock than with the default 20 MHz. Open this address in a browser on the same network to change it. The camera goes back to 20 MHz after a restart.
+
+```text
+http://<camera-ip>/xclk?xclk=10
+```
+
 ## Implemented Features
 
 - The Java `Detection` class stores an object label, horizontal position, and confidence score.
@@ -100,10 +116,12 @@ The copied model and photos stay on your computer because Git ignores them. An A
 - Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
 - The YOLO26n model is converted to LiteRT, and its results are compared with the original PyTorch model on a computer.
 - The Android app runs the LiteRT model on a fixed photo and draws the detected objects. Automated tests compare its results with Python.
+- The Android app shows the live ESP32-CAM stream and detects objects in it. It always uses the newest frame and drops older ones, so old frames do not pile up.
+- The app connects again after a lost connection. It removes the last image when the connection is lost and shows a warning when the image is late.
 
 ## Upcoming Features
 
-- Show the live ESP32-CAM stream in the Android app and use the decision engine there.
+- Use the decision engine in the Android app.
 - Add Turkish voice alerts and vibration feedback.
 - Optimize the camera setup and detection model.
 - Train a model for the project's needs.
@@ -173,13 +191,39 @@ Two of the 13 objects had a confidence difference slightly above the limit (0.05
 
 We also checked how these differences change the list of shown objects. Python showed 13 objects and the tablet showed 14. The tablet showed every object from the Python list. The extra object was a person with a confidence of 0.414 on the tablet and 0.394 in Python. An object with a confidence close to 0.4 can appear on one device and stay hidden on another. Below the 0.4 limit, the largest difference was 0.06. These results come from only four images, so we need to check this again with live camera frames.
 
+#### Live Camera Test
+
+- Added the live camera screen to the Android app.
+- Tested lost connections, damaged frames, and a very fast stream (110 FPS) with a simulated camera. The app connected again each time, and the typical delay inside the app stayed at about 37 ms.
+- Ran the app for 10 minutes with a simulated 25 FPS stream. The speed did not drop, there were no crashes, and the tablet surface warmed from 33 °C to 38 °C.
+- Compared 20 MHz and 10 MHz camera clocks four times on a computer. The average speed was 5.1 FPS with 20 MHz and 7.0 FPS with 10 MHz. The 10 MHz setting was better each time, and the images were still clear.
+
+We then used the real ESP32-CAM with the tablet. The image size was 320x240 and the camera clock was 10 MHz.
+
+| Check | Result |
+| --- | --- |
+| Frames received and processed | 9.1 FPS on average in 232 seconds |
+| Time below the 8 FPS target | About 19% of the 2-second steps |
+| Longest wait for a new frame | 1.1 seconds (1.4 seconds in a second test) |
+| Model time | 35 ms |
+| Delay inside the app | 42 ms (from the full arrival of a frame to the result) |
+| Lost connections | 0 |
+| End-to-end delay | 387 ms (median of 27 measurements), from 303 to 1260 ms |
+
+The end-to-end delay is the time from a change in front of the camera until the detection result is ready. We pointed the camera at the tablet. A test screen in the debug app changed its black and white halves, and the app measured the time until it saw the change in a processed frame. The goal is less than 500 ms. The median met this goal, but 7 of the 27 measurements were slower. Three more changes gave no valid result.
+
+The app detected chairs and bottles in a real room. In a 54-second test, it found at least one object in 353 of 465 frames. It also missed some objects that were easy to see, such as a large bottle close to the camera. We did not measure detection accuracy.
+
+The camera speed is not stable. In other camera positions, the app received only 1 to 2.5 FPS. The weak part is the Wi-Fi connection of the camera, not the model or the tablet. We use the ESP32-CAM with computer USB power and no external antenna.
+
 ## Limitations
 
 SenseGuide AI is a research prototype. It should not be relied on for safe navigation or obstacle avoidance.
 
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
-- The Android app works only with a fixed photo. It was tested in an emulator and on one tablet, but not on a phone. The live camera stream, Turkish voice alerts, and vibration feedback are still pending.
+- The live camera speed changes a lot and can fall below the 8 FPS target. The result can be more than one second late, so the app can miss an obstacle or show it too late.
+- The Android app was tested on one tablet, but not on a phone. The decision engine, Turkish voice alerts, and vibration feedback are not in the app yet.
 - Camera and model optimization are planned for a later stage.
 
-The timing results cover only the processing steps for one photo on a computer and on one tablet. Live camera speed, long use, end-to-end latency, and detection accuracy still need to be measured.
+The timing results come from short tests with one computer, one tablet, and one camera. Detection accuracy still needs to be measured.
