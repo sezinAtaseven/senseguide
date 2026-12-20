@@ -18,7 +18,7 @@ The Android app has two screens. The first screen runs the LiteRT model on one f
 
 The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs on the Android device. The app does not use an online service or an external server.
 
-The finished app would also use the decision logic to trigger Turkish voice alerts and vibration.
+The live camera screen also warns the user. `DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection. The app can also use vibration if the device supports it.
 
 ## Technologies
 
@@ -54,11 +54,11 @@ To export detections, run `detection_data.py` and press `S` in the preview. The 
 
 For a static image test, place a local test image at `python/test.jpeg` and run `.\.venv\Scripts\python.exe python/yolo_test.py`. Store other private test photos and videos in `test-media/`.
 
-Compile the Java programs and run the automated decision tests. Run `LiveTest` after exporting a frame to `detections.tsv`.
+The computer prototype and the Android app use the same `Detection` and `DecisionEngine` classes. They are in the Android project. Compile the Java programs and run the automated decision tests. Run `LiveTest` after exporting a frame to `detections.tsv`.
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
-javac -encoding UTF-8 -d build Detection.java DecisionEngine.java Main.java LiveTest.java
+javac -encoding UTF-8 -sourcepath android-app/app/src/main/java -d build Main.java LiveTest.java
 java '-Dfile.encoding=UTF-8' -cp build Main
 java '-Dfile.encoding=UTF-8' -cp build LiveTest
 ```
@@ -102,6 +102,30 @@ In our tests, the camera connection was better with a 10 MHz camera clock than w
 http://<camera-ip>/xclk?xclk=10
 ```
 
+With its default settings, our camera sends a mirrored image. The app turns the image back, so left and right are correct. Do not turn on the mirror setting (`hmirror`) of the camera.
+
+### Voice Alerts
+
+The app speaks when the live camera is connected. Check that the media volume of the device is not zero. Tap **Sesi kapat** (Mute) to stop the voice and **Sesi aç** (Unmute) to use it again. Alerts still appear on the screen when the voice is off.
+
+The app makes alerts like these:
+
+- "Dikkat! Önünüzde yakın sandalye" (Warning! Chair close in front of you)
+- "Solunuzda yakın insan" (Person close on your left)
+- "Dikkat, kamera bağlantısı yok" (Warning, no camera connection)
+
+These rules decide when the app speaks:
+
+- It uses 16 object types, such as people, vehicles, chairs, tables, and bottles. It ignores other classes.
+- "Yakın" (close) means that the object looks large in the image. It is not a distance in meters.
+- A close object in front of the user is the most important. Then come vehicles, people, and other objects.
+- An object must be in 3 of the last 5 frames. With a slow camera, fewer frames are enough, because waiting would take too long.
+- The same alert is not repeated for 5 to 15 seconds. Old images do not create alerts.
+- The app tells the user when the image freezes or the connection is lost.
+- The app never says that the way is clear. No alert does not mean that the way is safe.
+
+The app uses a Turkish voice of the device if one is installed for offline use. If not, it plays sound files that are part of the app. We created these 79 files with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0, a free program with a GPLv3 license. The voice sounds like a robot, but it needs no download. Run `python/make_voice_files.py` again after a change to an alert text.
+
 ## Implemented Features
 
 - The Java `Detection` class stores an object label, horizontal position, and confidence score.
@@ -118,14 +142,17 @@ http://<camera-ip>/xclk?xclk=10
 - The Android app runs the LiteRT model on a fixed photo and draws the detected objects. Automated tests compare its results with Python.
 - The Android app shows the live ESP32-CAM stream and detects objects in it. It always uses the newest frame and drops older ones, so old frames do not pile up.
 - The app connects again after a lost connection. It removes the last image when the connection is lost and shows a warning when the image is late.
+- The Android app uses `DecisionEngine` to choose the most important object and gives Turkish voice alerts without an internet connection.
+- The app tells the user about a lost connection or a frozen image. The voice can be turned off.
+- The app has vibration alerts, but we have not tested them on a real device yet.
 
 ## Upcoming Features
 
-- Use the decision engine in the Android app.
-- Add Turkish voice alerts and vibration feedback.
+- Test vibration alerts on a phone.
+- Improve the size limits for close objects with more real tests.
 - Optimize the camera setup and detection model.
 - Train a model for the project's needs.
-- Evaluate detection accuracy and end-to-end latency.
+- Evaluate detection accuracy.
 
 ## Development Log
 
@@ -216,14 +243,36 @@ The app detected chairs and bottles in a real room. In a 54-second test, it foun
 
 The camera speed is not stable. In other camera positions, the app received only 1 to 2.5 FPS. The weak part is the Wi-Fi connection of the camera, not the model or the tablet. We use the ESP32-CAM with computer USB power and no external antenna.
 
+#### Voice Alert Test
+
+- Added the decision engine, Turkish voice alerts, vibration, and camera connection messages to the Android app.
+- Tested the rules on the tablet with a simulated camera: left, front, and right, close and far objects, several objects, one wrong frame, old images, a slow camera, a frozen image, and a lost connection. All alerts were as expected.
+- Found that the real camera sends a mirrored image, so left and right were wrong. Corrected this in the app and checked it with mirrored test images.
+- The Turkish voice of Google could not be downloaded to the tablet, and other apps cannot use the Samsung voice. We added our own sound files, so the app does not need them.
+
+We measured the total delay with the real ESP32-CAM in front of the tablet. A test screen showed a photo of an armchair 28 times, and the app waited up to 2.5 seconds for each alert.
+
+| Time from the object on the screen until | Median | Range |
+| --- | ---: | ---: |
+| The first detection | 344 ms | 271 to 1443 ms |
+| The decision to give an alert | 643 ms | 450 to 2035 ms |
+| The start of the voice | 771 ms | 577 to 2200 ms |
+
+These times are from the 23 alerts that came in time. In the other 5 tests (18%), there was no alert within 2.5 seconds. In 5 of the 23 tests, the voice started after more than one second. All of these slow and missing alerts came in the first half of the test. In the second half, all 14 alerts started in less than 0.9 seconds. The likely reason is the unstable camera connection. The start of the voice is the time that Android reports, and we did not measure it with a microphone.
+
+The app also gave voice alerts for a real chair, bottle, and person in a room. It made mistakes too: it called a clothes rack a chair and a bag a couch. In a 40-second test with a moving camera, the image froze twice and the connection was lost once. The app told the user each time and connected again. There were no crashes.
+
 ## Limitations
 
 SenseGuide AI is a research prototype. It should not be relied on for safe navigation or obstacle avoidance.
 
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
-- The live camera speed changes a lot and can fall below the 8 FPS target. The result can be more than one second late, so the app can miss an obstacle or show it too late.
-- The Android app was tested on one tablet, but not on a phone. The decision engine, Turkish voice alerts, and vibration feedback are not in the app yet.
+- The live camera speed changes a lot and can fall below the 8 FPS target. A voice alert can come more than two seconds late or not at all, so the app can miss an obstacle.
+- The Android app was tested on one tablet, but not on a phone. The tablet has no vibration motor, so vibration is not tested.
+- The limits for "close" are first values and are not a real distance. Wrong detections can cause wrong alerts.
+- The app knows only 16 object types. It does not warn about walls, stairs, holes, or doors.
+- The Python scripts do not correct the mirrored camera image yet, so left and right can be wrong in the computer prototype.
 - Camera and model optimization are planned for a later stage.
 
 The timing results come from short tests with one computer, one tablet, and one camera. Detection accuracy still needs to be measured.

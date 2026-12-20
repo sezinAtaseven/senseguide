@@ -1,3 +1,5 @@
+package com.senseguide.app;
+
 public class Detection {
    private String nesne;
     private int konum;

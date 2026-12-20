@@ -20,6 +20,7 @@ public final class MjpegReader {
     /** Waits for the next complete frame. */
     public Frame next() throws IOException {
         int length = -1;
+        double cameraSeconds = -1;
         for (int i = 0; i < MAX_LINES; i++) {
             String line = readLine();
             int colon = line.indexOf(':');
@@ -28,10 +29,12 @@ public final class MjpegReader {
                 String value = line.substring(colon + 1).trim();
                 if (name.equalsIgnoreCase("Content-Length")) {
                     length = parseLength(value);
+                } else if (name.equalsIgnoreCase("X-Timestamp")) {
+                    cameraSeconds = parseSeconds(value);
                 }
             } else if (line.isEmpty() && length > 0) {
                 byte[] jpeg = readBytes(length);
-                return new Frame(jpeg, System.nanoTime());
+                return new Frame(jpeg, System.nanoTime(), cameraSeconds);
             }
         }
         throw new IOException("No frame found in the stream");
@@ -47,6 +50,15 @@ public final class MjpegReader {
             // Reported below.
         }
         throw new IOException("Wrong frame length: " + value);
+    }
+
+    /** The time is only a help, so a wrong value is not an error. */
+    private static double parseSeconds(String value) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private String readLine() throws IOException {

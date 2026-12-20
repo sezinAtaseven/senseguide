@@ -1,3 +1,6 @@
+import com.senseguide.app.DecisionEngine;
+import com.senseguide.app.Detection;
+
 import java.util.ArrayList;
 
 public class Main {
@@ -18,10 +21,10 @@ public class Main {
         ArrayList<Detection> dusukGuvenliTespitler = new ArrayList<>();
         dusukGuvenliTespitler.add(new Detection("kedi", 100, 0.35));
         sonucuKontrolEt("Yalnızca düşük güvenli tespitler", dusukGuvenliTespitler,
-                "Engel tespit edilmedi");
+                DecisionEngine.TESPIT_YOK);
 
         sonucuKontrolEt("Boş tespit listesi", new ArrayList<>(),
-                "Engel tespit edilmedi");
+                DecisionEngine.TESPIT_YOK);
     }
 
     private static void sonucuKontrolEt(String senaryo, ArrayList<Detection> tespitler,

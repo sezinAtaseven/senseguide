@@ -10,7 +10,7 @@ import org.junit.Test;
 
 public class LiveHelpersTest {
     private static Frame frame(long receivedMillis) {
-        return new Frame(new byte[0], receivedMillis * 1_000_000);
+        return new Frame(new byte[0], receivedMillis * 1_000_000, -1);
     }
 
     @Test

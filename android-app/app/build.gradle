@@ -20,6 +20,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // The model and the private photos are in src/main/assets, which Git ignores.
+    sourceSets.main.assets.srcDirs += "src/main/voice-assets"
+
     androidResources {
         noCompress "tflite"
     }

@@ -3,6 +3,10 @@
 
     <application>
         <activity
+            android:name=".AlertLatencyActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="true" />
+        <activity
             android:name=".LatencyActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true" />

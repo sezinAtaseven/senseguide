@@ -20,4 +20,23 @@
     <string name="live_reconnecting">Kameraya ulaşılamıyor, yeniden deneniyor (kopma: %1$d)</string>
     <string name="live_description">Tespit kutularıyla canlı kamera görüntüsü</string>
     <string name="live_stats">Alınan: %1$.1f FPS, işlenen: %2$.1f FPS\nModel: %3$.1f ms, uygulama içi gecikme: %4$.1f ms</string>
+
+    <string name="alert_none">Yeni uyarı yok. Bu, yolun güvenli olduğu anlamına gelmez.</string>
+    <string name="alert_no_image">Canlı görüntü yok, engeller için uyarı verilemiyor.</string>
+    <string name="alert_mute">Sesi kapat</string>
+    <string name="alert_unmute">Sesi aç</string>
+    <string name="sound_starting">Ses hazırlanıyor…</string>
+    <string name="sound_ready">Sesli uyarı açık</string>
+    <string name="sound_muted">Sesli uyarı kapalı</string>
+    <string name="sound_zero">Cihazın medya sesi kapalı, uyarılar duyulmaz</string>
+    <string name="sound_missing">Uyarı sesleri açılamadı, sesli uyarı verilemiyor</string>
+    <string name="vibration_missing">Bu cihazda titreşim yok</string>
+    <string name="speech_connected">Kamera bağlandı</string>
+    <string name="speech_resumed">Görüntü geri geldi</string>
+    <string name="speech_frozen">Dikkat, görüntü dondu</string>
+    <string name="speech_lost">Dikkat, kamera bağlantısı yok</string>
+    <string name="speech_unreachable">Kameraya ulaşılamıyor</string>
+    <string name="speech_stopped">Kamera durduruldu</string>
+    <string name="speech_error">Dikkat, nesne tespiti durdu</string>
+    <string name="speech_unmuted">Ses açık</string>
 </resources>

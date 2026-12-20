@@ -135,7 +135,7 @@ public final class LatencyActivity extends Activity implements CameraStream.List
         try (ObjectDetector detector = new ObjectDetector(this)) {
             while (!stopped) {
                 Frame frame = latestFrame.take();
-                Bitmap image = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.length);
+                Bitmap image = CameraImage.decode(frame.jpeg);
                 if (image == null) {
                     continue;
                 }
