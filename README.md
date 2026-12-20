@@ -31,14 +31,53 @@ The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs
 - **UTF-8 TSV** for transferring detections from one frame between Python and Java.
 - **Google Colab and LiteRT** for converting the model to the `.tflite` format for Android.
 
-## Running the Computer Prototype
+## Setup on a New Computer
 
-Run the commands from the project root. The local setup uses Python 3.12 and JDK 17. In Windows PowerShell, create a virtual environment if needed and install the packages listed in `requirements.txt`.
+If you only want to use the app, you need the APK file and a camera. Go to [Using the Android App](#using-the-android-app).
+
+To build everything from the source code, follow these steps in order. We use Windows PowerShell.
+
+1. Install [Git](https://git-scm.com/), [Python 3.12](https://www.python.org/), [JDK 17](https://adoptium.net/), and [Android Studio](https://developer.android.com/studio) with the Android SDK platform 36.
+2. Download the project and install the Python packages. If the repository is private, ask the project team for access.
+3. Get the two model files. See [Getting the Model Files](#getting-the-model-files).
+4. Prepare the camera. See [Prepare the Camera](#prepare-the-camera).
+5. Build the app. See [Building the Android App](#building-the-android-app).
+
+The setup needs an internet connection. The finished app does not.
 
 ```powershell
+git clone https://github.com/sezinAtaseven/senseguide.git
+cd senseguide
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+Run all other commands from the project root, unless the text says something else.
+
+These files are not in the repository, because they are large, private, or made on your computer:
+
+| File | Where it comes from |
+| --- | --- |
+| `yolo26n.pt` | Download, see below |
+| `yolo26n_w8a32.tflite` | You create it in Google Colab, see below |
+| `python/test.jpeg` | Any photo that you choose |
+| `cameratest/secrets.h` | Your Wi-Fi name and password |
+
+## Getting the Model Files
+
+1. Download [`yolo26n.pt`](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt) from the official Ultralytics release (5.3 MB) and put it in the project root.
+2. Check the file. The result must be `9B09CC8BF347F0FC8A5F7657480587F25DB09B34BF33B0652110FB03A8AD4FEF`.
+
+   ```powershell
+   (Get-FileHash yolo26n.pt).Hash
+   ```
+
+3. Follow the steps in [Model Conversion](docs/model-conversion.md) to create `yolo26n_w8a32.tflite`. This step runs in Google Colab, which is free but needs a Google account. The conversion tool does not work on Windows.
+4. Put `yolo26n_w8a32.tflite` in the project root. `labels.txt` is already in the repository.
+
+The page about the conversion also explains the input and output format of the model.
+
+## Running the Computer Prototype
 
 The detection scripts use `yolo26n.pt` in the project root. For a live preview, connect the computer and ESP32-CAM to the same local network, run the following command, and enter the camera's IP address when prompted. Press `Q` to close the preview.
 
@@ -63,10 +102,6 @@ java '-Dfile.encoding=UTF-8' -cp build Main
 java '-Dfile.encoding=UTF-8' -cp build LiveTest
 ```
 
-## Preparing the LiteRT Model
-
-The Android app uses `yolo26n_w8a32.tflite` and `labels.txt`. The model file is not in this repository. Follow the steps in [Model Conversion](docs/model-conversion.md) to create it in Google Colab. The page also explains the input and output format of the model.
-
 ## Using the Android App
 
 ### Install
@@ -85,9 +120,11 @@ adb install -r SenseGuide-1.0.apk
 
 ### Prepare the Camera
 
-1. Open `cameratest/cameratest.ino` in the Arduino IDE. Copy `secrets.example.h` to `secrets.h` and write your Wi-Fi name and password in it. Git ignores this file.
-2. Upload the program to the ESP32-CAM. The serial monitor shows the IP address of the camera.
-3. Connect the camera and the Android device to the same Wi-Fi network. The network does not need internet access.
+1. In the Arduino IDE, install the board package **esp32 by Espressif Systems**. We use version 4.0.0.
+2. In the `cameratest` folder, copy `secrets.example.h` to `secrets.h` and write your Wi-Fi name and password in it. Git ignores this file. The ESP32-CAM needs a 2.4 GHz network.
+3. Open `cameratest/cameratest.ino` and choose the board **AI Thinker ESP32-CAM**. For another camera board, change `board_config.h` too.
+4. Upload the program to the ESP32-CAM. Open the serial monitor with a speed of 115200 and restart the camera. It shows the IP address.
+5. Connect the camera and the Android device to the same Wi-Fi network. The network does not need internet access.
 
 ### Use
 
@@ -124,9 +161,12 @@ The voice comes from 82 sound files that are part of the app. We created them wi
 
 ## Building the Android App
 
-You need JDK 17 and the Android SDK (platform 36). Create the model first, then copy the model and the test photo to the Android project. The script uses `python/test.jpeg` as the photo. It also saves the Python results for the comparison test.
+You need JDK 17 and the Android SDK (platform 36). Get the model files first.
+
+The script below copies the model to the Android project and saves the Python results for the comparison test. It also needs a photo at `python/test.jpeg`. You can use your own photo or this example from the Ultralytics package.
 
 ```powershell
+Copy-Item .venv\Lib\site-packages\ultralytics\assets\bus.jpg python\test.jpeg
 .\.venv\Scripts\python.exe python/prepare_android_assets.py
 ```
 
@@ -138,7 +178,7 @@ cd android-app
 .\gradlew.bat assembleRelease
 ```
 
-The finished app is `app/build/outputs/apk/release/app-release.apk`. It does not contain the test photo. It is signed with the debug key of the computer, which is fine for a prototype but not for an app store.
+The finished app is `app/build/outputs/apk/release/app-release.apk`. Copy it to `SenseGuide-1.0.apk` if you want a clear name. It does not contain the test photo. It is signed with the debug key of the computer, which is fine for a prototype but not for an app store. If Android says that the app conflicts with an installed one, remove the old app first, because it has the key of another computer.
 
 The debug version has extra screens for a fixed photo and for delay tests, and it contains the private test photo. Do not share it. This command runs the tests on a connected device. It removes the app from the device when it finishes.
 
@@ -314,14 +354,14 @@ SenseGuide AI is a research prototype. It should not be relied on for safe navig
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
 - The Wi-Fi connection of the camera is not stable. In the final test, images stopped for up to 2.7 seconds. An alert can come about two seconds late or not at all, so the app can miss an obstacle.
 - The Android app was tested on one tablet, but not on a phone.
-- The limits for "close" are first values and are not a real distance. Wrong detections can cause wrong alerts.
+- The limits for "close" are first values and are not a real distance. Wrong detections can cause wrong alerts. The final version still makes these mistakes as often as the old one in our room recording.
 - The app knows only 16 object types. It does not warn about walls, stairs, holes, or doors.
 - We tried TalkBack only for a short time. It selects the texts one by one, but nobody has used the whole app with finger gestures yet. No person with low vision has tested the app.
 - The app works only while it is open on the screen.
 - The stream is not encrypted. Use the camera only in a Wi-Fi network that you trust.
 
-The timing results come from short tests with one computer, one tablet, and one camera. Detection accuracy still needs to be measured.
+The timing results come from short tests with one computer, one tablet, and one camera. The comparison of the old and the new version has only 20 tries for each, with one object on a screen. Results in a real street or in another room can be worse. Detection accuracy still needs to be measured.
 
 ## Licenses
 
-All parts of the project are free to use, but some have conditions. The most important one is the AGPL-3.0 license of YOLO26. See [Licenses](docs/licenses.md).
+SenseGuide AI uses the [AGPL-3.0](LICENSE) license, because the YOLO26 model has this license too. If you give the app to other people, you must also give them the source code. The other parts have their own free licenses. See [Licenses](docs/licenses.md).

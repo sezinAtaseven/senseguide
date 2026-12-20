@@ -1,0 +1,30 @@
+SenseGuide AI
+Copyright (C) 2026 the SenseGuide AI project team
+
+SenseGuide AI is a research prototype. It is not a tested product for safe
+navigation.
+
+This program is free software. You can share and change it under the terms of
+the GNU Affero General Public License, version 3 (AGPL-3.0.txt). It comes with
+ABSOLUTELY NO WARRANTY. You can get the source code from the project team that
+gave you this app.
+
+This app contains the following parts.
+
+YOLO26n model by Ultralytics, converted to the LiteRT format
+  AGPL-3.0, see AGPL-3.0.txt
+  https://github.com/ultralytics/ultralytics
+
+LiteRT 2.5.0 by Google
+  Apache License 2.0, see LITERT_LICENSE.txt and LITERT_THIRD_PARTY_NOTICE.txt
+  https://github.com/google-ai-edge/LiteRT
+
+AndroidX libraries by the Android Open Source Project
+Kotlin standard library and kotlinx.coroutines by JetBrains and contributors
+Guava, Error Prone annotations, and J2ObjC annotations by Google
+JSpecify annotations by the JSpecify authors
+  Apache License 2.0, the text is in LITERT_LICENSE.txt
+
+The Turkish sound files were made with eSpeak NG 1.52.0. The app does not
+contain the eSpeak NG program.
+  https://github.com/espeak-ng/espeak-ng

@@ -31,8 +31,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // The model is in src/main/assets, which Git ignores.
-    sourceSets.main.assets.srcDirs += "src/main/voice-assets"
+    // The model is in src/main/assets, which Git ignores. The notices must be in each APK.
+    sourceSets.main.assets.srcDirs += ["src/main/voice-assets", "src/main/notices"]
 
     androidResources {
         noCompress "tflite"
