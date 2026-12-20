@@ -14,11 +14,11 @@ Pressing `S` in the Python preview saves the current frame's detections to `dete
 
 ### Android App
 
-The Android app has two screens. The first screen runs the LiteRT model on one fixed photo. The second screen shows the live ESP32-CAM stream. Both screens show bounding boxes, class labels, confidence scores, and processing times.
+The app shows the live ESP32-CAM stream, detects objects in it, and warns the user with a Turkish voice. [Technical Notes](docs/technical-notes.md) explains how the parts work together.
 
 The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs on the Android device. The app does not use an online service or an external server.
 
-The live camera screen also warns the user. `DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection.
+`DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection.
 
 ## Technologies
 
@@ -65,48 +65,44 @@ java '-Dfile.encoding=UTF-8' -cp build LiveTest
 
 ## Preparing the LiteRT Model
 
-The Android app will use `yolo26n_w8a32.tflite` and `labels.txt`. The model file is not in this repository. Follow the steps in [Model Conversion](docs/model-conversion.md) to create it in Google Colab. The page also explains the input and output format of the model.
+The Android app uses `yolo26n_w8a32.tflite` and `labels.txt`. The model file is not in this repository. Follow the steps in [Model Conversion](docs/model-conversion.md) to create it in Google Colab. The page also explains the input and output format of the model.
 
-## Running the Android App
+## Using the Android App
 
-The app needs Android 8.0 or newer. To build it, you need JDK 17 and the Android SDK (platform 36). Create the model first, then copy the model and the test photo to the Android project. The script uses `python/test.jpeg` as the photo. It also saves the Python results for the comparison test.
+### Install
+
+The app needs Android 8.0 or newer and an ARM processor. It is made for a phone or a tablet. You need no account and no internet connection.
+
+1. Copy `SenseGuide-1.0.apk` to the Android device, or build it with the steps below.
+2. Open the file on the device. Android asks for permission to install an app from this source. You can remove this permission after the installation.
+3. Turn up the media volume.
+
+You can also install the file from a computer with a USB cable.
 
 ```powershell
-.\.venv\Scripts\python.exe python/prepare_android_assets.py
+adb install -r SenseGuide-1.0.apk
 ```
 
-Open the `android-app` folder in Android Studio and run the app on a phone or an emulator. You can also use the command line. If the build cannot find the Android SDK, set the `ANDROID_HOME` variable to the SDK folder.
+### Prepare the Camera
 
-```powershell
-cd android-app
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat installDebug
-.\gradlew.bat connectedDebugAndroidTest
-```
+1. Open `cameratest/cameratest.ino` in the Arduino IDE. Copy `secrets.example.h` to `secrets.h` and write your Wi-Fi name and password in it. Git ignores this file.
+2. Upload the program to the ESP32-CAM. The serial monitor shows the IP address of the camera.
+3. Connect the camera and the Android device to the same Wi-Fi network. The network does not need internet access.
 
-The last command compares the app with Python on four images. Each object with a confidence of at least 0.4 must have the same class in both, an IoU of at least 0.8, and a confidence difference of at most 0.06. This limit is temporary. The test also reports objects that only one side shows because of the 0.4 confidence limit. The command removes the app from the device when it finishes.
+### Use
 
-The copied model and photos stay on your computer because Git ignores them. An APK file contains the test photo, so do not share it if the photo is private.
+1. Open the app. The first time, enter the IP address of the camera and tap **Başlat** (Start).
+2. The app says "Kamera bağlandı" (Camera connected) and starts to give alerts. Next time, it connects to the same camera by itself.
+3. Tap **Sesi kapat** (Mute) to stop the voice and **Sesi aç** (Unmute) to use it again. Alerts still appear on the screen when the voice is off.
+4. Tap **Durdur** (Stop) to stop the camera.
 
-### Live Camera
+The app must stay open. If you lock the screen or open another app, the camera stops and the app says so. It connects again when you come back.
 
-1. Connect the ESP32-CAM and the Android device to the same Wi-Fi network. The network does not need internet access.
-2. Open the app and tap **Canlı kamera** (Live camera).
-3. Enter the IP address of the camera and tap **Bağlan** (Connect). The app remembers the address.
+The camera can send its stream to only one device at a time. Close other programs that show the stream. The app sets the camera clock and the image direction itself, so you do not need to change camera settings.
 
-The camera can send its stream to only one device at a time. Close other programs that show the stream.
-
-In our tests, the camera connection was better with a 10 MHz camera clock than with the default 20 MHz. Open this address in a browser on the same network to change it. The camera goes back to 20 MHz after a restart.
-
-```text
-http://<camera-ip>/xclk?xclk=10
-```
-
-With its default settings, our camera sends a mirrored image. The app turns the image back, so left and right are correct. Do not turn on the mirror setting (`hmirror`) of the camera.
+The screen has large buttons, large text, and strong contrast. Each text and button has its own place for a screen reader such as TalkBack. A screen reader skips the camera image, because it is only for a helper who can see.
 
 ### Voice Alerts
-
-The app speaks when the live camera is connected. Check that the media volume of the device is not zero. Tap **Sesi kapat** (Mute) to stop the voice and **Sesi aç** (Unmute) to use it again. Alerts still appear on the screen when the voice is off.
 
 The app makes alerts like these:
 
@@ -119,12 +115,38 @@ These rules decide when the app speaks:
 - It uses 16 object types, such as people, vehicles, chairs, tables, and bottles. It ignores other classes.
 - "Yakın" (close) means that the object looks large in the image. It is not a distance in meters.
 - A close object in front of the user is the most important. Then come vehicles, people, and other objects.
-- An object must be in 3 of the last 5 frames. With a slow camera, fewer frames are enough, because waiting would take too long.
+- An object must be in 3 of the last 5 frames. Two frames in a row are enough if the model is sure. With a slow camera, fewer frames are enough, because waiting would take too long.
 - The same alert is not repeated for 5 to 15 seconds. Old images do not create alerts.
 - The app tells the user when the image freezes or the connection is lost.
 - The app never says that the way is clear. No alert does not mean that the way is safe.
 
-The app uses a Turkish voice of the device if one is installed for offline use. If not, it plays sound files that are part of the app. We created these 79 files with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0, a free program with a GPLv3 license. The voice sounds like a robot, but it needs no download. Run `python/make_voice_files.py` again after a change to an alert text.
+The voice comes from 82 sound files that are part of the app. We created them with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0, a free program. The voice sounds like a robot, but it works on every device without a download. Run `python/make_voice_files.py` again after a change to an alert text.
+
+## Building the Android App
+
+You need JDK 17 and the Android SDK (platform 36). Create the model first, then copy the model and the test photo to the Android project. The script uses `python/test.jpeg` as the photo. It also saves the Python results for the comparison test.
+
+```powershell
+.\.venv\Scripts\python.exe python/prepare_android_assets.py
+```
+
+Open the `android-app` folder in Android Studio, or use the command line. If the build cannot find the Android SDK, set the `ANDROID_HOME` variable to the SDK folder.
+
+```powershell
+cd android-app
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat assembleRelease
+```
+
+The finished app is `app/build/outputs/apk/release/app-release.apk`. It does not contain the test photo. It is signed with the debug key of the computer, which is fine for a prototype but not for an app store.
+
+The debug version has extra screens for a fixed photo and for delay tests, and it contains the private test photo. Do not share it. This command runs the tests on a connected device. It removes the app from the device when it finishes.
+
+```powershell
+.\gradlew.bat connectedDebugAndroidTest
+```
+
+One of these tests compares the app with Python on four images. Each object with a confidence of at least 0.4 must have the same class in both, an IoU of at least 0.8, and a confidence difference of at most 0.06. This limit is temporary. The test also reports objects that only one side shows because of the 0.4 confidence limit. The other test checks that the screen is usable with large text and on a small phone.
 
 ## Implemented Features
 
@@ -139,16 +161,18 @@ The app uses a Turkish voice of the device if one is installed for offline use. 
 - A Python dictionary translates selected object names into Turkish. Other names retain their original labels. The script scales each horizontal center to an integer in the 0–319 range using the original frame width, then stores the label, normalized position, and confidence as a tuple in a per-frame list.
 - Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
 - The YOLO26n model is converted to LiteRT, and its results are compared with the original PyTorch model on a computer.
-- The Android app runs the LiteRT model on a fixed photo and draws the detected objects. Automated tests compare its results with Python.
+- Automated tests compare the results of the Android app with Python.
 - The Android app shows the live ESP32-CAM stream and detects objects in it. It always uses the newest frame and drops older ones, so old frames do not pile up.
 - The app connects again after a lost connection. It removes the last image when the connection is lost and shows a warning when the image is late.
 - The Android app uses `DecisionEngine` to choose the most important object and gives Turkish voice alerts without an internet connection.
 - The app tells the user about a lost connection or a frozen image. The voice can be turned off.
+- The app connects to the last camera by itself and has a simple screen with large buttons for people with low vision.
 
 ## Upcoming Features
 
 - Improve the size limits for close objects with more real tests.
-- Optimize the camera setup and detection model.
+- Find a more stable camera connection.
+- Test the app with people who use a screen reader every day.
 - Train a model for the project's needs.
 - Evaluate detection accuracy.
 
@@ -260,17 +284,44 @@ These times are from the 23 alerts that came in time. In the other 5 tests (18%)
 
 The app also gave voice alerts for a real chair, bottle, and person in a room. It made mistakes too: it called a clothes rack a chair and a bag a couch. In a 40-second test with a moving camera, the image froze twice and the connection was lost once. The app told the user each time and connected again. There were no crashes.
 
+#### Final Version for the Project
+
+- Removed the vibration alerts.
+- Looked for errors in the whole app and corrected them. For example, the app did not connect again after the screen was locked, and after some hours it could treat new images as old ones.
+- Changed the sound output. The app now keeps one audio stream open, so the voice starts about 45 ms after an alert. Before, it took about 135 ms.
+- Compared camera clocks again, this time between 10 and 20 MHz. With 16 MHz, the camera sent about 18 FPS in seven of eight short tests and 16 FPS in the other one. With 10 MHz, it sent 8 to 11 FPS with more long gaps. With 20 MHz, the stream had long gaps or stopped. The app now sets 16 MHz itself.
+- Recorded a real room for 100 seconds with a moving camera and played the same 1721 frames with the old and the new decision rules. We deleted the recording after the test.
+- Created a new screen that is easier to use, and tested it with large text and a small screen size.
+
+Then we compared the old and the new version with the real camera. The camera looked at the tablet, and a test screen showed a photo of an armchair 20 times for each version. The order was old, new, new, old. A try without an alert in 2.5 seconds counts as missed.
+
+| Check | Old version | New version |
+| --- | ---: | ---: |
+| Alerts in time | 16 of 20 | 19 of 20 |
+| Time until the voice starts (median) | 729 ms | 409 ms |
+| Fastest and slowest voice | 636 to 1848 ms | 306 to 1841 ms |
+| Alerts that needed more than 1 second | 3 | 3 |
+
+The room recording shows the effect of the new rules alone. The old rules gave 13 alerts and the new rules gave 17. The new rules told about the first chair 1.6 seconds earlier and about the first person 0.9 seconds earlier. Both gave the same two wrong alerts: a door frame with boxes as a chair, and an arm as a bed. We also used this recording to choose the rules, so it does not prove that they work as well in other rooms. The new version finds more objects, but it does not make fewer mistakes.
+
+In the last test, the finished app ran with the real camera for 45 seconds. It received 14 FPS on average and 16 to 18 FPS most of the time. The delay inside the app was 36 ms. The camera stopped sending images five times, for 1.3 to 2.7 seconds each time. There were no crashes.
+
 ## Limitations
 
 SenseGuide AI is a research prototype. It should not be relied on for safe navigation or obstacle avoidance.
 
 - The ESP32-CAM's low resolution and image quality can make distant objects harder to detect. The model can also assign incorrect labels, and the pre-trained YOLO26n model is limited to COCO classes.
 - Python and Java exchange detections through a TSV file for a single-frame integration test. Continuous transfer has yet to be implemented.
-- The live camera speed changes a lot and can fall below the 8 FPS target. A voice alert can come more than two seconds late or not at all, so the app can miss an obstacle.
+- The Wi-Fi connection of the camera is not stable. In the final test, images stopped for up to 2.7 seconds. An alert can come about two seconds late or not at all, so the app can miss an obstacle.
 - The Android app was tested on one tablet, but not on a phone.
 - The limits for "close" are first values and are not a real distance. Wrong detections can cause wrong alerts.
 - The app knows only 16 object types. It does not warn about walls, stairs, holes, or doors.
-- The Python scripts do not correct the mirrored camera image yet, so left and right can be wrong in the computer prototype.
-- Camera and model optimization are planned for a later stage.
+- We tried TalkBack only for a short time. It selects the texts one by one, but nobody has used the whole app with finger gestures yet. No person with low vision has tested the app.
+- The app works only while it is open on the screen.
+- The stream is not encrypted. Use the camera only in a Wi-Fi network that you trust.
 
 The timing results come from short tests with one computer, one tablet, and one camera. Detection accuracy still needs to be measured.
+
+## Licenses
+
+All parts of the project are free to use, but some have conditions. The most important one is the AGPL-3.0 license of YOLO26. See [Licenses](docs/licenses.md).
