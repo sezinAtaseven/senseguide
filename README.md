@@ -1,24 +1,83 @@
 # SenseGuide AI
 
-## Project Overview
+**Wearable computer vision · Android / Java · ESP32-CAM · YOLO26n / LiteRT**
 
-SenseGuide AI is an ESP32-CAM-based smart glasses research prototype for people who are blind or have low vision. It explores how a wearable camera and object detection could help users become aware of nearby obstacles.
+SenseGuide explores a question for blind and low-vision users. Can a small wearable camera and an Android device describe nearby objects in Turkish without sending video to a cloud service? The prototype filters repeated detections and speaks one short cue at a time.
 
-## System Architecture
+> **Research prototype.** Alerts can be wrong, late or absent. Silence does not mean the path is clear. SenseGuide has not been validated for navigation or obstacle avoidance.
 
-### Computer Prototype
+[Architecture](#architecture) · [Measurements](#measurements) · [Setup](#setup-on-a-new-computer) · [Development log](docs/development.md) · [Limitations](#limitations)
 
-The ESP32-CAM sends live video over Wi-Fi on the local network. On a computer, Python uses OpenCV to read the stream and pass each frame to YOLO26n. The computer displays the frames with bounding boxes, class labels, and confidence scores.
+## Project images
 
-Pressing `S` in the Python preview saves the current frame's detections to `detections.tsv`. The Java `LiveTest` program reads the file, creates `Detection` objects, and passes them to `DecisionEngine` to generate Turkish text alerts. The transfer covers a single frame.
+| Android connection screen | Desktop YOLO26n predictions |
+| :---: | :---: |
+| <img src="docs/android.png" width="225" alt="Turkish Android interface with a camera disconnected warning and start and mute controls"> | <img src="docs/detection.jpg" width="335" alt="YOLO boxes around a bottle, chairs and devices on a cafe table"> |
+| Debug app on an emulator, camera disconnected | Local test photo cropped before inference, confidence threshold 0.40 |
 
-### Android App
+The detector labels the tablet as a laptop. The image illustrates why a class prediction alone cannot establish what is in the user's path.
 
-The app shows the live ESP32-CAM stream, detects objects in it, and warns the user with a Turkish voice. [Technical Notes](docs/technical-notes.md) explains how the parts work together.
+## Architecture
 
-The ESP32-CAM sends JPEG frames over the local Wi-Fi network, and the model runs on the Android device. The app does not use an online service or an external server.
+```mermaid
+flowchart TD
+    A[AI Thinker ESP32-CAM] -->|MJPEG over local Wi-Fi| B[Java stream reader]
+    B --> C[Latest frame buffer]
+    C --> D[Mirror correction and letterbox]
+    D --> E[YOLO26n via LiteRT on Android]
+    E --> F[Box mapping and frame age check]
+    F --> G[Java DecisionEngine]
+    G --> H[Turkish WAV playback]
+    B --> I[CameraMonitor]
+    I -->|Freeze or disconnect| H
+    A -. Alternative desktop client .-> J[OpenCV and Python YOLO]
+    J -->|Single frame TSV| K[Java LiveTest]
+```
 
-`DecisionEngine` turns the detected objects into short Turkish alerts, and the app speaks them without an internet connection.
+### From pixels to speech
+
+1. **Capture.** The [firmware](cameratest/cameratest.ino) streams JPEGs over HTTP on port 81. Android sets the camera clock to 16 MHz. The reader replaces pending frames so a slow detector can skip ahead.
+2. **Inference.** Android corrects the mirrored view and pads the image to 320 x 320. LiteRT runs the W8A32 model locally. Each of up to 300 rows contains four box coordinates, confidence and class ID. The parser removes padding and maps the boxes to the source frame. Stale frames cannot trigger object alerts.
+3. **Confirmation.** At normal frame rates, the engine looks for three observations in five frames or two consecutive observations, with combined confidence of at least 1.2. Scores from 0.25 to below 0.40 can support a stronger observation. At low frame rates the rules relax.
+4. **Priority.** Box position determines left, front or right. A box spanning at least 60% of the center region counts as front. Class-specific box dimensions approximate proximity. Similar labels share a group to reduce repeated cues.
+5. **Speech.** An urgent cue can interrupt a normal cue. Other cues wait at least 2.5 seconds. A persistent audio stream plays bundled Turkish WAV files. Camera failures have their own warnings.
+
+See the [technical notes](docs/technical-notes.md) for thread ownership, slow-stream thresholds and timing.
+
+## Measurements
+
+These are historical v1.0 project measurements. The [experiment log](docs/development.md) records earlier versions, test conditions and failed checks.
+
+### Physical ESP32-CAM and Samsung Galaxy Tab S9 FE
+
+The camera viewed an armchair photograph on a screen. Each version had 20 trials with a 2.5-second deadline. Timing ends at Android's reported audio start. Acoustic output was not measured.
+
+| Metric | Earlier build | Final build |
+| --- | ---: | ---: |
+| Alerts within deadline | 16/20 | 19/20 |
+| Median time to speech for successful trials | 729 ms | 409 ms |
+| Range | 636-1,848 ms | 306-1,841 ms |
+| Delivered alerts over one second | 3 | 3 |
+
+In a separate 45-second run, the stream averaged 14 FPS with five stalls of 1.3-2.7 seconds. The measured 36 ms inside the app excludes camera transport and the wait for confirmation. Neither test measures navigation safety or general detection accuracy.
+
+### Simulated camera
+
+A synthetic 25 FPS stream ran for ten minutes without a crash. Fault injection covered damaged frames, disconnects and bursts at 110 FPS. These tests exercise recovery and buffering. They do not measure ESP32-CAM throughput.
+
+### Recorded frames and fixed images
+
+- Replaying 1,721 room frames produced 13 alerts with the earlier rules and 17 with the final rules. Both produced the same two false alerts. The recording also informed tuning, so this was not independent validation.
+- On four fixed images, the tablet and Python matched 13 detections with minimum IoU 0.98. The largest score difference was 0.052, exceeding the original 0.05 tolerance. The comparison passed after the tolerance changed to 0.06. This measures agreement between implementations.
+
+## Development milestones
+
+| December 2026 | Change |
+| --- | --- |
+| 1 | Initial Java decision logic, boundary checks and camera firmware |
+| 2-3 | Live desktop detection and a single-frame Python-to-Java bridge |
+| 19 | LiteRT conversion and fixed-image Android inference |
+| 20 | Tablet comparison, live streaming, Turkish audio, interface and latency revisions, v1.0 documentation |
 
 ## Technologies
 
@@ -38,7 +97,7 @@ If you only want to use the app, you need the APK file and a camera. Go to [Usin
 To build everything from the source code, follow these steps in order. We use Windows PowerShell.
 
 1. Install [Git](https://git-scm.com/), [Python 3.12](https://www.python.org/), [JDK 17](https://adoptium.net/), and [Android Studio](https://developer.android.com/studio) with the Android SDK platform 36.
-2. Download the project and install the Python packages. If the repository is private, ask the project team for access.
+2. Download the project and install the Python packages.
 3. Get the two model files. See [Getting the Model Files](#getting-the-model-files).
 4. Prepare the camera. See [Prepare the Camera](#prepare-the-camera).
 5. Build the app. See [Building the Android App](#building-the-android-app).
@@ -108,7 +167,7 @@ java '-Dfile.encoding=UTF-8' -cp build LiveTest
 
 The app needs Android 8.0 or newer and an ARM processor. It is made for a phone or a tablet. You need no account and no internet connection.
 
-1. Copy `SenseGuide-1.0.apk` to the Android device, or build it with the steps below.
+1. Build the APK from source as described in [Building the Android App](#building-the-android-app). Copy `SenseGuide-1.0.apk` to the Android device.
 2. Open the file on the device. Android asks for permission to install an app from this source. You can remove this permission after the installation.
 3. Turn up the media volume.
 
@@ -166,7 +225,7 @@ You need JDK 17 and the Android SDK (platform 36). Get the model files first.
 The script below copies the model to the Android project and saves the Python results for the comparison test. It also needs a photo at `python/test.jpeg`. You can use your own photo or this example from the Ultralytics package.
 
 ```powershell
-Copy-Item .venv\Lib\site-packages\ultralytics\assets\bus.jpg python\test.jpeg
+if (!(Test-Path python/test.jpeg)) { Copy-Item .venv\Lib\site-packages\ultralytics\assets\bus.jpg python\test.jpeg }
 .\.venv\Scripts\python.exe python/prepare_android_assets.py
 ```
 
@@ -187,164 +246,6 @@ The debug version has extra screens for a fixed photo and for delay tests, and i
 ```
 
 One of these tests compares the app with Python on four images. Each object with a confidence of at least 0.4 must have the same class in both, an IoU of at least 0.8, and a confidence difference of at most 0.06. This limit is temporary. The test also reports objects that only one side shows because of the 0.4 confidence limit. The other test checks that the screen is usable with large text and on a small phone.
-
-## Implemented Features
-
-- The Java `Detection` class stores an object label, horizontal position, and confidence score.
-- `DecisionEngine` filters detections by confidence, groups them into left, center, or right regions, and generates Turkish text alerts.
-- Automated decision tests cover region boundaries, confidence filtering, and empty detection lists.
-- The ESP32-CAM connects to Wi-Fi and provides a live camera stream.
-- OpenCV reads and displays the live camera stream on a computer.
-- The pre-trained YOLO26n model detects objects in a static test image and in live camera frames.
-- The live preview shows bounding boxes, class labels, and confidence scores.
-- `python/detection_data.py` reads class IDs, object names, confidence scores, and bounding box coordinates from YOLO `Results` and `Boxes`. It reads the original frame dimensions and calculates each box's width, height, and horizontal center.
-- A Python dictionary translates selected object names into Turkish. Other names retain their original labels. The script scales each horizontal center to an integer in the 0–319 range using the original frame width, then stores the label, normalized position, and confidence as a tuple in a per-frame list.
-- Pressing `S` writes that list to `detections.tsv`. `LiveTest.java` reads the UTF-8 file and converts each row to a `Detection` object for the existing decision engine.
-- The YOLO26n model is converted to LiteRT, and its results are compared with the original PyTorch model on a computer.
-- Automated tests compare the results of the Android app with Python.
-- The Android app shows the live ESP32-CAM stream and detects objects in it. It always uses the newest frame and drops older ones, so old frames do not pile up.
-- The app connects again after a lost connection. It removes the last image when the connection is lost and shows a warning when the image is late.
-- The Android app uses `DecisionEngine` to choose the most important object and gives Turkish voice alerts without an internet connection.
-- The app tells the user about a lost connection or a frozen image. The voice can be turned off.
-- The app connects to the last camera by itself and has a simple screen with large buttons for people with low vision.
-
-## Upcoming Features
-
-- Improve the size limits for close objects with more real tests.
-- Find a more stable camera connection.
-- Test the app with people who use a screen reader every day.
-- Train a model for the project's needs.
-- Evaluate detection accuracy.
-
-## Development Log
-
-- Created the Java detection model and decision engine.
-- Added automated checks for alert generation and boundary cases.
-- Added ESP32-CAM Wi-Fi connectivity and live streaming.
-
-### December 2, 2026
-
-- Set up a Python virtual environment and installed OpenCV and Ultralytics.
-- Read the ESP32-CAM live video stream with OpenCV.
-- Ran the pre-trained YOLO26n model on a static image.
-- Connected YOLO26n to the live stream and displayed bounding boxes, class labels, and confidence scores on camera frames.
-
-The first static image test measured these times on a computer for one photo.
-
-| Processing step | Time |
-| --- | ---: |
-| Preprocessing | 8.5 ms |
-| Inference | 71.1 ms |
-| Postprocessing | 1.9 ms |
-
-### December 3, 2026
-
-- Developed `python/detection_data.py` to extract class IDs, object names, confidence scores, and bounding box coordinates from YOLO `Results` and `Boxes`.
-- Read the original frame dimensions, calculated each box's width, height, and horizontal center, and normalized the center to the 0–319 range.
-- Used a Python dictionary to translate selected object names into Turkish and stored each label, normalized position, and confidence score as a tuple in a per-frame list.
-- Added single-frame export to `detections.tsv` with the `S` key.
-- Developed `LiveTest.java` to read the TSV and create Java `Detection` objects from real YOLO data. Successfully tested `DecisionEngine` with detections from an ESP32-CAM frame.
-
-The project team reported these separate model conversion checks in Google Colab.
-
-- Installed Ultralytics and the LiteRT model conversion dependencies.
-- Converted the YOLO26n PyTorch model to LiteRT (`.tflite`) with `imgsz=320`, `quantize="w8a32"`, and `nms=False`.
-- Created `labels.txt` with the model's class names.
-- Used the LiteRT Interpreter to inspect input and output tensor information and try inference with an all-zero input.
-
-### December 19, 2026
-
-- Converted YOLO26n to LiteRT again in Google Colab and saved the steps and package versions in [Model Conversion](docs/model-conversion.md).
-- Checked the input shape `(1, 3, 320, 320)` and the output shape `(1, 300, 6)`. The app does not need extra code to remove overlapping boxes.
-- Compared the LiteRT and PyTorch models on five test images. Two of them were cut from the same photo. 15 of 16 boxes matched with an IoU of at least 0.8 and a confidence of at least 0.4. One box was in the same place, but its confidence fell below the limit.
-- Created the first version of the Android app, which detects objects in a fixed photo.
-- Compared the app with Python on four images in an Android 16 emulator. All objects matched with an IoU of at least 0.98, and the largest confidence difference was 0.02. The small differences come from how Android and OpenCV resize photos. With the same resized image, the results were the same.
-
-### December 20, 2026
-
-- Tested the Android app on a real device for the first time. The app found the same objects as Python in all four images, but the first comparison test did not pass. Two confidence differences were above the limit of 0.05.
-- Changed the limit to 0.06 for now and ran the test three more times. It passed each time with the same results. The app still uses the same confidence limit of 0.4.
-
-| Check | Result |
-| --- | --- |
-| Device | Samsung Galaxy Tab S9 FE (SM-X510), Android 16, 8 GB RAM |
-| Objects found by Python and by the app | 13 of 13 |
-| Lowest IoU | 0.98 (limit: at least 0.8) |
-| Largest confidence difference | 0.052 (first limit: 0.05, not passed; temporary limit: 0.06, passed) |
-| Model time for one photo | 30 ms (median of 20 runs) |
-| Image preparation time | 2 ms (median of 20 runs) |
-| Offline use | Worked in airplane mode with no network |
-| Crashes | None in these short tests |
-
-Two of the 13 objects had a confidence difference slightly above the limit (0.051 and 0.052). One of these images did not need resizing, so resizing is not the only cause. The same LiteRT model also gives slightly different scores with different calculation methods on a computer.
-
-We also checked how these differences change the list of shown objects. Python showed 13 objects and the tablet showed 14. The tablet showed every object from the Python list. The extra object was a person with a confidence of 0.414 on the tablet and 0.394 in Python. An object with a confidence close to 0.4 can appear on one device and stay hidden on another. Below the 0.4 limit, the largest difference was 0.06. These results come from only four images, so we need to check this again with live camera frames.
-
-#### Live Camera Test
-
-- Added the live camera screen to the Android app.
-- Tested lost connections, damaged frames, and a very fast stream (110 FPS) with a simulated camera. The app connected again each time, and the typical delay inside the app stayed at about 37 ms.
-- Ran the app for 10 minutes with a simulated 25 FPS stream. The speed did not drop, there were no crashes, and the tablet surface warmed from 33 °C to 38 °C.
-- Compared 20 MHz and 10 MHz camera clocks four times on a computer. The average speed was 5.1 FPS with 20 MHz and 7.0 FPS with 10 MHz. The 10 MHz setting was better each time, and the images were still clear.
-
-We then used the real ESP32-CAM with the tablet. The image size was 320x240 and the camera clock was 10 MHz.
-
-| Check | Result |
-| --- | --- |
-| Frames received and processed | 9.1 FPS on average in 232 seconds |
-| Time below the 8 FPS target | About 19% of the 2-second steps |
-| Longest wait for a new frame | 1.1 seconds (1.4 seconds in a second test) |
-| Model time | 35 ms |
-| Delay inside the app | 42 ms (from the full arrival of a frame to the result) |
-| Lost connections | 0 |
-| End-to-end delay | 387 ms (median of 27 measurements), from 303 to 1260 ms |
-
-The end-to-end delay is the time from a change in front of the camera until the detection result is ready. We pointed the camera at the tablet. A test screen in the debug app changed its black and white halves, and the app measured the time until it saw the change in a processed frame. The goal is less than 500 ms. The median met this goal, but 7 of the 27 measurements were slower. Three more changes gave no valid result.
-
-The app detected chairs and bottles in a real room. In a 54-second test, it found at least one object in 353 of 465 frames. It also missed some objects that were easy to see, such as a large bottle close to the camera. We did not measure detection accuracy.
-
-The camera speed is not stable. In other camera positions, the app received only 1 to 2.5 FPS. The weak part is the Wi-Fi connection of the camera, not the model or the tablet. We use the ESP32-CAM with computer USB power and no external antenna.
-
-#### Voice Alert Test
-
-- Added the decision engine, Turkish voice alerts, and camera connection messages to the Android app.
-- Tested the rules on the tablet with a simulated camera: left, front, and right, close and far objects, several objects, one wrong frame, old images, a slow camera, a frozen image, and a lost connection. All alerts were as expected.
-- Found that the real camera sends a mirrored image, so left and right were wrong. Corrected this in the app and checked it with mirrored test images.
-- The Turkish voice of Google could not be downloaded to the tablet, and other apps cannot use the Samsung voice. We added our own sound files, so the app does not need them.
-
-We measured the total delay with the real ESP32-CAM in front of the tablet. A test screen showed a photo of an armchair 28 times, and the app waited up to 2.5 seconds for each alert.
-
-| Time from the object on the screen until | Median | Range |
-| --- | ---: | ---: |
-| The first detection | 344 ms | 271 to 1443 ms |
-| The decision to give an alert | 643 ms | 450 to 2035 ms |
-| The start of the voice | 771 ms | 577 to 2200 ms |
-
-These times are from the 23 alerts that came in time. In the other 5 tests (18%), there was no alert within 2.5 seconds. In 5 of the 23 tests, the voice started after more than one second. All of these slow and missing alerts came in the first half of the test. In the second half, all 14 alerts started in less than 0.9 seconds. The likely reason is the unstable camera connection. The start of the voice is the time that Android reports, and we did not measure it with a microphone.
-
-The app also gave voice alerts for a real chair, bottle, and person in a room. It made mistakes too: it called a clothes rack a chair and a bag a couch. In a 40-second test with a moving camera, the image froze twice and the connection was lost once. The app told the user each time and connected again. There were no crashes.
-
-#### Final Version for the Project
-
-- Removed the vibration alerts.
-- Looked for errors in the whole app and corrected them. For example, the app did not connect again after the screen was locked, and after some hours it could treat new images as old ones.
-- Changed the sound output. The app now keeps one audio stream open, so the voice starts about 45 ms after an alert. Before, it took about 135 ms.
-- Compared camera clocks again, this time between 10 and 20 MHz. With 16 MHz, the camera sent about 18 FPS in seven of eight short tests and 16 FPS in the other one. With 10 MHz, it sent 8 to 11 FPS with more long gaps. With 20 MHz, the stream had long gaps or stopped. The app now sets 16 MHz itself.
-- Recorded a real room for 100 seconds with a moving camera and played the same 1721 frames with the old and the new decision rules. We deleted the recording after the test.
-- Created a new screen that is easier to use, and tested it with large text and a small screen size.
-
-Then we compared the old and the new version with the real camera. The camera looked at the tablet, and a test screen showed a photo of an armchair 20 times for each version. The order was old, new, new, old. A try without an alert in 2.5 seconds counts as missed.
-
-| Check | Old version | New version |
-| --- | ---: | ---: |
-| Alerts in time | 16 of 20 | 19 of 20 |
-| Time until the voice starts (median) | 729 ms | 409 ms |
-| Fastest and slowest voice | 636 to 1848 ms | 306 to 1841 ms |
-| Alerts that needed more than 1 second | 3 | 3 |
-
-The room recording shows the effect of the new rules alone. The old rules gave 13 alerts and the new rules gave 17. The new rules told about the first chair 1.6 seconds earlier and about the first person 0.9 seconds earlier. Both gave the same two wrong alerts: a door frame with boxes as a chair, and an arm as a bed. We also used this recording to choose the rules, so it does not prove that they work as well in other rooms. The new version finds more objects, but it does not make fewer mistakes.
-
-In the last test, the finished app ran with the real camera for 45 seconds. It received 14 FPS on average and 16 to 18 FPS most of the time. The delay inside the app was 36 ms. The camera stopped sending images five times, for 1.3 to 2.7 seconds each time. There were no crashes.
 
 ## Limitations
 
